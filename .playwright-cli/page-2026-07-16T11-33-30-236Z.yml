@@ -1,0 +1,53 @@
+- generic [active] [ref=f1e1]:
+  - link "Skip to selected work" [ref=f1e2] [cursor=pointer]:
+    - /url: "#selected-work"
+  - generic [ref=f1e4]:
+    - banner [ref=f1e5]:
+      - link "Nguyen Trung Kien, home" [ref=f1e6] [cursor=pointer]:
+        - /url: "#top"
+        - text: NTK
+      - navigation "Primary navigation" [ref=f1e7]:
+        - link "Work" [ref=f1e8] [cursor=pointer]:
+          - /url: "#selected-work"
+        - link "Laboratory" [ref=f1e9] [cursor=pointer]:
+          - /url: "#laboratory"
+        - link "Contact" [ref=f1e10] [cursor=pointer]:
+          - /url: "#contact"
+      - link "Available for ML roles" [ref=f1e11] [cursor=pointer]:
+        - /url: mailto:NTK.122405@gmail.com
+    - main [ref=f1e15]:
+      - region "The Unseen Layer introduction" [ref=f1e16]:
+        - generic [ref=f1e17]:
+          - generic: PROBE / 01
+          - generic:
+            - generic:
+              - paragraph: From perception to decision systems
+              - paragraph: A predictionis usefulonly when itcan act.
+              - paragraph: Ranking, evaluation and fallback behavior turn model output into a dependable product.
+              - generic:
+                - paragraph: Selected work · evidence first
+                - paragraph: The model is only as trustworthy as the evidence behind it.
+                - link "Enter selected work" [ref=f1e19] [cursor=pointer]:
+                  - /url: "#selected-work"
+                  - text: Enter selected work
+                  - generic [ref=f1e20]: ↓
+          - generic [ref=f1e21]:
+            - generic [ref=f1e22]: 10.8231° N
+            - generic [ref=f1e23]: 106.6297° E
+            - generic [ref=f1e24]: FRAME / LIVE
+      - generic [ref=f1e30]:
+        - paragraph [ref=f1e64]: Ho Chi Minh City · Vietnam
+        - heading "Build the next useful model." [level=2] [ref=f1e65]: Build the nextuseful model.
+        - generic [ref=f1e66]:
+          - link "Email" [ref=f1e67] [cursor=pointer]:
+            - /url: mailto:NTK.122405@gmail.com
+          - link "GitHub" [ref=f1e70] [cursor=pointer]:
+            - /url: https://github.com/nakien0205
+          - link "LinkedIn" [ref=f1e73] [cursor=pointer]:
+            - /url: https://www.linkedin.com/in/nguyen-trung-kien-jack/
+          - link "CV" [ref=f1e76] [cursor=pointer]:
+            - /url: /assets/Nguyen-Trung-Kien-CV.pdf
+        - generic [ref=f1e79]:
+          - generic [ref=f1e80]: Nguyen Trung Kien
+          - generic [ref=f1e81]: Machine Learning Engineer
+          - generic [ref=f1e82]: © 2026

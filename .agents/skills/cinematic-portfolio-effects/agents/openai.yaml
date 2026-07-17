@@ -1,0 +1,4 @@
+interface:
+  display_name: "Cinematic Portfolio Effects"
+  short_description: "Direct distinctive motion, 3D, and imagery"
+  default_prompt: "Use $cinematic-portfolio-effects to design and implement one signature interactive effect for this portfolio."

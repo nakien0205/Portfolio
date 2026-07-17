@@ -1,0 +1,32 @@
+project:
+  name: Portfolio
+  type: brownfield
+  transformation_scope: kaikaku
+  product_complexity: complex_web_experience
+
+config:
+  brief_level: simplified
+  strategic_analysis: focused
+  tech_stack:
+    - Vite
+    - React
+    - GSAP
+    - React Three Fiber
+  component_library: custom
+  design_system_mode: none
+  output_folder: _bmad-output
+
+contract:
+  spec: specs/spec-hero-signal-system/SPEC.md
+  companions:
+    - specs/spec-hero-signal-system/experience-rules.md
+
+routing:
+  current: trigger_mapping_from_existing_documents
+  next:
+    - simplified_project_brief
+    - trigger_mapping_from_existing_documents
+    - ux_scenarios
+    - ux_design_vertical_slice
+    - agentic_development
+  phase_8_usage: post_launch_incremental_improvements_only

@@ -1,0 +1,147 @@
+- generic [active] [ref=e1]:
+  - link "Skip to selected work" [ref=e2] [cursor=pointer]:
+    - /url: "#selected-work"
+  - generic [ref=e4]:
+    - banner [ref=e5]:
+      - link "Nguyen Trung Kien, home" [ref=e6] [cursor=pointer]:
+        - /url: "#top"
+        - text: NTK
+      - navigation "Primary navigation" [ref=e7]:
+        - link "Work" [ref=e8] [cursor=pointer]:
+          - /url: "#selected-work"
+        - link "Laboratory" [ref=e9] [cursor=pointer]:
+          - /url: "#laboratory"
+        - link "Contact" [ref=e10] [cursor=pointer]:
+          - /url: "#contact"
+      - link "Available for ML roles" [ref=e11] [cursor=pointer]:
+        - /url: mailto:NTK.122405@gmail.com
+    - main [ref=e14]:
+      - region "The Unseen Layer introduction" [ref=e15]:
+        - generic [ref=e16]:
+          - generic: PROBE / 01
+          - generic:
+            - generic:
+              - paragraph: Nguyen Trung Kien · Machine Learning Engineer
+              - heading "The Unseen Layer" [level=1]:
+                - generic: The
+                - text: UnseenLayer
+              - paragraph: I build machines that find signal in noise.
+              - generic: Scroll to resolve
+          - generic [ref=e18]:
+            - generic [ref=e19]: 10.8231° N
+            - generic [ref=e20]: 106.6297° E
+            - generic [ref=e21]: FRAME / LIVE
+      - generic [ref=e22]:
+        - generic [ref=e23]:
+          - paragraph [ref=e24]: Selected work · 2025–2026
+          - heading "Systems built to survive contact with reality." [level=2] [ref=e25]: Systems builtto survive contactwith reality.
+          - paragraph [ref=e26]: Three projects chosen for visual clarity, engineering depth and honest evidence.
+        - generic [ref=e27]:
+          - article [ref=e28]:
+            - generic [ref=e29]:
+              - generic [ref=e30]: FIELD / 01
+              - generic [ref=e31]: Computer vision · small-object detection
+            - generic [ref=e32]:
+              - generic [ref=e33]:
+                - heading "Maritime SAR" [level=3] [ref=e34]
+                - paragraph [ref=e35]: A YOLO-based search-and-rescue detector trained for difficult aerial maritime scenes, with frame inference, video tracking and portable model exports.
+                - link "Inspect repository" [ref=e36] [cursor=pointer]:
+                  - /url: https://github.com/nakien0205/Maritime-SAR
+              - figure "Repository validation frame / SeaDroneSee" [ref=e39]:
+                - img "Maritime search-and-rescue model predictions identifying swimmers in aerial images" [ref=e40]
+            - generic [ref=e42]:
+              - generic [ref=e43]: 86.4% precision
+              - generic [ref=e44]: 83.1% recall
+              - generic [ref=e45]: 83.6% mAP50
+              - generic [ref=e46]: 39.5% mAP50–95
+            - paragraph [ref=e47]: Validation metrics recorded in the repository's metrics.json.
+          - article [ref=e48]:
+            - generic [ref=e49]:
+              - generic [ref=e50]: SYSTEM / 02
+              - generic [ref=e51]: Hybrid ranking · evaluation · product system
+            - generic [ref=e53]:
+              - heading "Kiosk Recommender" [level=3] [ref=e54]
+              - paragraph [ref=e55]: A local recommendation system combining association rules, promotion context, time signals and feedback weights—with deterministic generation, tests and offline fallbacks.
+              - link "Inspect repository" [ref=e56] [cursor=pointer]:
+                - /url: https://github.com/nakien0205/KFC_Hackathon
+            - generic [ref=e74]:
+              - generic [ref=e75]: 4,194 eligible carts
+              - generic [ref=e76]: +10.14% top-3 uplift
+              - generic [ref=e77]: +1.82% conservative check
+              - generic [ref=e78]: local-first
+            - paragraph [ref=e79]: Synthetic partial-cart backtest; not production sales evidence.
+          - article [ref=e80]:
+            - generic [ref=e81]:
+              - generic [ref=e82]: LEARNING / 03
+              - generic [ref=e83]: Deep reinforcement learning · computer vision
+            - generic [ref=e85]:
+              - heading "Snake, learning" [level=3] [ref=e86]
+              - paragraph [ref=e87]: A DQN agent with replay memory and curriculum hooks, paired with a hand-gesture control experiment. Presented as active research until evaluation artifacts are added.
+              - link "Inspect repository" [ref=e88] [cursor=pointer]:
+                - /url: https://github.com/nakien0205/Snake-game
+            - generic [ref=e112]:
+              - generic [ref=e113]: DQN agent
+              - generic [ref=e114]: replay buffer
+              - generic [ref=e115]: PyTorch
+              - generic [ref=e116]: gesture control
+            - paragraph [ref=e117]: Experimental project; no performance claim is made.
+      - generic [ref=e118]:
+        - generic [ref=e119]:
+          - generic [ref=e120]:
+            - paragraph [ref=e121]: Open laboratory
+            - heading "Experiments, not decorations." [level=2] [ref=e122]: Experiments,not decorations.
+          - paragraph [ref=e123]: Work in progress stays visible. Each entry links to the code, and its maturity is stated plainly.
+        - generic [ref=e124]:
+          - link "01 Vietnamese NER Language" [ref=e125] [cursor=pointer]:
+            - /url: https://github.com/nakien0205/vietnamese-ner
+            - generic [ref=e126]: "01"
+            - strong [ref=e127]: Vietnamese NER
+            - emphasis [ref=e128]: Language
+          - link "02 Speech emotion Audio" [ref=e131] [cursor=pointer]:
+            - /url: https://github.com/nakien0205/Emo_reg
+            - generic [ref=e132]: "02"
+            - strong [ref=e133]: Speech emotion
+            - emphasis [ref=e134]: Audio
+          - link "03 Face attendance Vision" [ref=e137] [cursor=pointer]:
+            - /url: https://github.com/nakien0205/Face_net_attendance
+            - generic [ref=e138]: "03"
+            - strong [ref=e139]: Face attendance
+            - emphasis [ref=e140]: Vision
+          - link "04 Alecto Agents" [ref=e143] [cursor=pointer]:
+            - /url: https://github.com/nakien0205/Alecto
+            - generic [ref=e144]: "04"
+            - strong [ref=e145]: Alecto
+            - emphasis [ref=e146]: Agents
+          - link "05 Legal dataset Data" [ref=e149] [cursor=pointer]:
+            - /url: https://github.com/nakien0205/Vietnamese-Law-Dataset
+            - generic [ref=e150]: "05"
+            - strong [ref=e151]: Legal dataset
+            - emphasis [ref=e152]: Data
+          - link "06 Intent recognition Language" [ref=e155] [cursor=pointer]:
+            - /url: https://github.com/nakien0205/Intent_recognition_BERT
+            - generic [ref=e156]: "06"
+            - strong [ref=e157]: Intent recognition
+            - emphasis [ref=e158]: Language
+      - generic [ref=e162]:
+        - paragraph [ref=e163]: Working principle
+        - blockquote [ref=e164]: Start with the failure case. Measure what changes. Keep the claim smaller than the evidence.
+        - generic [ref=e165]:
+          - generic [ref=e166]: 01 / Reproducibility
+          - generic [ref=e167]: 02 / Evaluation
+          - generic [ref=e168]: 03 / Useful systems
+      - generic [ref=e169]:
+        - paragraph [ref=e203]: Ho Chi Minh City · Vietnam
+        - heading "Build the next useful model." [level=2] [ref=e204]: Build the nextuseful model.
+        - generic [ref=e205]:
+          - link "Email" [ref=e206] [cursor=pointer]:
+            - /url: mailto:NTK.122405@gmail.com
+          - link "GitHub" [ref=e209] [cursor=pointer]:
+            - /url: https://github.com/nakien0205
+          - link "LinkedIn" [ref=e212] [cursor=pointer]:
+            - /url: https://www.linkedin.com/in/nguyen-trung-kien-jack/
+          - link "CV" [ref=e215] [cursor=pointer]:
+            - /url: /assets/Nguyen-Trung-Kien-CV.pdf
+        - generic [ref=e218]:
+          - generic [ref=e219]: Nguyen Trung Kien
+          - generic [ref=e220]: Machine Learning Engineer
+          - generic [ref=e221]: © 2026
