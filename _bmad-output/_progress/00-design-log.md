@@ -10,9 +10,9 @@
 
 - [x] Audit the active Vite application and rendered browser experience
 - [x] Create the simplified project brief from the canonical SPEC and audit
-- [ ] Create a focused trigger map from existing documentation
-- [ ] Define UX scenarios for the complete Lotus Evidence Experience
-- [ ] Design and specify the Must vertical slice
+- [x] Create a focused trigger map from existing documentation
+- [x] Define UX scenarios for the complete Lotus Evidence Experience
+- [x] Design and specify the Must vertical slice
 - [ ] Implement and validate the Must vertical slice
 
 ---
@@ -21,7 +21,7 @@
 
 | Task | Started | Agent |
 | --- | --- | --- |
-| — | — | — |
+| UI/UX gate — WO-D2A Complete semantic Evidence Index | Awaiting approval | User + Codex |
 
 ---
 
@@ -29,6 +29,73 @@
 
 | Scenario | Step | Page | Status | Updated |
 | --- | --- | --- | --- | --- |
+| 01-technical-screeners-evidence-assessment | 01.1 | Evidence Index | discussed | 2026-07-17 |
+| 01-technical-screeners-evidence-assessment | 01.1 | Evidence Index | specified | 2026-07-17 |
+| 02-technical-screeners-safe-route-to-evidence | 02.1 | Capability Preflight | discussed | 2026-07-17 |
+| 02-technical-screeners-safe-route-to-evidence | 02.1 | Capability Preflight | specified | 2026-07-17 |
+| 02-technical-screeners-safe-route-to-evidence | 02.2 | Evidence Index Reference | discussed | 2026-07-17 |
+| 02-technical-screeners-safe-route-to-evidence | 02.2 | Evidence Index Reference | specified | 2026-07-17 |
+| 05-curious-opportunity-visitors-lotus-discovery | 05.1 | Dark Pool Discovery | discussed | 2026-07-17 |
+| 05-curious-opportunity-visitors-lotus-discovery | 05.1 | Dark Pool Discovery | specified | 2026-07-17 |
+| 05-curious-opportunity-visitors-lotus-discovery | 05.2 | Lotus Hub | discussed | 2026-07-17 |
+| 05-curious-opportunity-visitors-lotus-discovery | 05.2 | Lotus Hub | specified | 2026-07-17 |
+| 03-technical-screeners-evidence-chapter-and-return | 03.1 | Lotus Hub Reference | discussed | 2026-07-17 |
+| 03-technical-screeners-evidence-chapter-and-return | 03.1 | Lotus Hub Reference | specified | 2026-07-17 |
+| 03-technical-screeners-evidence-chapter-and-return | 03.2 | Entry Transition | discussed | 2026-07-17 |
+| 03-technical-screeners-evidence-chapter-and-return | 03.2 | Entry Transition | specified | 2026-07-17 |
+| 03-technical-screeners-evidence-chapter-and-return | 03.3 | Evidence Chapter Template | discussed | 2026-07-17 |
+| 03-technical-screeners-evidence-chapter-and-return | 03.3 | Evidence Chapter Template | specified | 2026-07-17 |
+| 03-technical-screeners-evidence-chapter-and-return | 03.4 | Return Transition | discussed | 2026-07-17 |
+| 03-technical-screeners-evidence-chapter-and-return | 03.4 | Return Transition | specified | 2026-07-17 |
+| 03-technical-screeners-evidence-chapter-and-return | 03.5 | Lotus Hub Return Reference | discussed | 2026-07-17 |
+| 03-technical-screeners-evidence-chapter-and-return | 03.5 | Lotus Hub Return Reference | specified | 2026-07-17 |
+| 04-technical-screeners-escape-to-evidence | 04.1 | Cinematic State Reference | discussed | 2026-07-17 |
+| 04-technical-screeners-escape-to-evidence | 04.1 | Cinematic State Reference | specified | 2026-07-17 |
+| 04-technical-screeners-escape-to-evidence | 04.2 | Hold-Escape Controller | discussed | 2026-07-17 |
+| 04-technical-screeners-escape-to-evidence | 04.2 | Hold-Escape Controller | specified | 2026-07-17 |
+| 04-technical-screeners-escape-to-evidence | 04.3 | Evidence Index Reference | discussed | 2026-07-17 |
+| 04-technical-screeners-escape-to-evidence | 04.3 | Evidence Index Reference | specified | 2026-07-17 |
+| 06-curious-opportunity-visitors-revisit-and-retrieval | 06.1 | Returned Lotus Hub Reference | discussed | 2026-07-17 |
+| 06-curious-opportunity-visitors-revisit-and-retrieval | 06.1 | Returned Lotus Hub Reference | specified | 2026-07-17 |
+| 06-curious-opportunity-visitors-revisit-and-retrieval | 06.2 | Revisit Transition | discussed | 2026-07-17 |
+| 06-curious-opportunity-visitors-revisit-and-retrieval | 06.2 | Revisit Transition | specified | 2026-07-17 |
+| 06-curious-opportunity-visitors-revisit-and-retrieval | 06.3 | Evidence Chapter Reference | discussed | 2026-07-17 |
+| 06-curious-opportunity-visitors-revisit-and-retrieval | 06.3 | Evidence Chapter Reference | specified | 2026-07-17 |
+| 06-curious-opportunity-visitors-revisit-and-retrieval | 06.4 | Return Transition Reference | discussed | 2026-07-17 |
+| 06-curious-opportunity-visitors-revisit-and-retrieval | 06.4 | Return Transition Reference | specified | 2026-07-17 |
+| 06-curious-opportunity-visitors-revisit-and-retrieval | 06.5 | Reload Reset | discussed | 2026-07-17 |
+| 06-curious-opportunity-visitors-revisit-and-retrieval | 06.5 | Reload Reset | specified | 2026-07-17 |
+| 07-talent-sourcers-professional-handoff | 07.1 | Evidence Index Reference | discussed | 2026-07-17 |
+| 07-talent-sourcers-professional-handoff | 07.1 | Evidence Index Reference | specified | 2026-07-17 |
+| 08-technical-screeners-baseline-evidence-task | 08.1 | Baseline Test Setup | discussed | 2026-07-17 |
+| 08-technical-screeners-baseline-evidence-task | 08.1 | Baseline Test Setup | specified | 2026-07-17 |
+| 08-technical-screeners-baseline-evidence-task | 08.2 | Evidence Index Reference | discussed | 2026-07-17 |
+| 08-technical-screeners-baseline-evidence-task | 08.2 | Evidence Index Reference | specified | 2026-07-17 |
+| 08-technical-screeners-baseline-evidence-task | 08.3 | Baseline Record | discussed | 2026-07-17 |
+| 08-technical-screeners-baseline-evidence-task | 08.3 | Baseline Record | specified | 2026-07-17 |
+| 01-technical-screeners-evidence-assessment | 01.1 | Evidence Index | explored | 2026-07-17 |
+| 02-technical-screeners-safe-route-to-evidence | 02.1 | Capability Preflight | explored | 2026-07-17 |
+| 02-technical-screeners-safe-route-to-evidence | 02.2 | Evidence Index Reference | explored | 2026-07-17 |
+| 05-curious-opportunity-visitors-lotus-discovery | 05.1 | Dark Pool Discovery | explored | 2026-07-17 |
+| 05-curious-opportunity-visitors-lotus-discovery | 05.2 | Lotus Hub | explored | 2026-07-17 |
+| 03-technical-screeners-evidence-chapter-and-return | 03.1 | Lotus Hub Reference | explored | 2026-07-17 |
+| 03-technical-screeners-evidence-chapter-and-return | 03.2 | Entry Transition | explored | 2026-07-17 |
+| 03-technical-screeners-evidence-chapter-and-return | 03.3 | Evidence Chapter Template | explored | 2026-07-17 |
+| 03-technical-screeners-evidence-chapter-and-return | 03.4 | Return Transition | explored | 2026-07-17 |
+| 03-technical-screeners-evidence-chapter-and-return | 03.5 | Lotus Hub Return Reference | explored | 2026-07-17 |
+| 04-technical-screeners-escape-to-evidence | 04.1 | Cinematic State Reference | explored | 2026-07-17 |
+| 04-technical-screeners-escape-to-evidence | 04.2 | Hold-Escape Controller | explored | 2026-07-17 |
+| 04-technical-screeners-escape-to-evidence | 04.3 | Evidence Index Reference | explored | 2026-07-17 |
+| 06-curious-opportunity-visitors-revisit-and-retrieval | 06.1 | Returned Lotus Hub Reference | explored | 2026-07-17 |
+| 06-curious-opportunity-visitors-revisit-and-retrieval | 06.2 | Revisit Transition | explored | 2026-07-17 |
+| 06-curious-opportunity-visitors-revisit-and-retrieval | 06.3 | Evidence Chapter Reference | explored | 2026-07-17 |
+| 06-curious-opportunity-visitors-revisit-and-retrieval | 06.4 | Return Transition Reference | explored | 2026-07-17 |
+| 06-curious-opportunity-visitors-revisit-and-retrieval | 06.5 | Reload Reset | explored | 2026-07-17 |
+| 07-talent-sourcers-professional-handoff | 07.1 | Evidence Index Reference | explored | 2026-07-17 |
+| 08-technical-screeners-baseline-evidence-task | 08.1 | Baseline Test Setup | explored | 2026-07-17 |
+| 08-technical-screeners-baseline-evidence-task | 08.2 | Evidence Index Reference | explored | 2026-07-17 |
+| 08-technical-screeners-baseline-evidence-task | 08.3 | Baseline Record | explored | 2026-07-17 |
+| 01-technical-screeners-evidence-assessment | 01.1 | Evidence Index | building | 2026-07-17 |
 
 **Status values:** `discussed` → `wireframed` → `specified` → `explored` → `building` → `built` → `approved` | `removed`
 
@@ -43,10 +110,336 @@
 | 2026-07-16 | Position primarily for Machine Learning or AI Engineer hiring decisions, with recruiters as a secondary audience | User confirmation and simplified brief | User, Codex |
 | 2026-07-16 | Optimize for earning interviews through credible technical assessment | User confirmation and simplified brief | User, Codex |
 | 2026-07-16 | Use behavioral acceptance criteria for the first slice and defer numeric targets until a browser-tested baseline exists | User confirmation and simplified brief | User, Codex |
+| 2026-07-17 | Prioritize the Technical Screener, support the Talent Sourcer, and treat the Curious Opportunity Visitor as a tertiary hypothesis that cannot control first-slice priorities | Phase 2 Trigger Mapping | User, Codex |
+| 2026-07-17 | Keep the evidence index as the complete, stable, fast professional route; keep the Lotus route optional and never present it as the fastest route | Phase 2 Trigger Mapping | User, Codex |
+| 2026-07-17 | Use persona-impact scoring as design evidence without allowing it to demote binding Must behavior, accessibility, or failure handling | Phase 2 Feature Impact | User, Codex |
+| 2026-07-17 | Use Mixed-mode scenarios: Screen Flow for direct professional evidence and Storyboard/state treatment for the optional cinematic shell | Phase 3: UX Scenarios | User, Codex |
+| 2026-07-17 | Assign each visible view to one scenario owner; model Capability Preflight, transition, Escape, return, revisit, retrieval, reload, and validation as shared or reference-only steps | Phase 3: UX Scenarios | User, Codex |
+| 2026-07-17 | Keep completed-center convergence conditional and record arbitrary-order testing across multiple real destinations as unresolved rather than inventing destination data | Phase 3: UX Scenarios | User, Codex |
+| 2026-07-17 | Use `/#evidence` as the complete professional route and approved `#evidence-*` fragments as stable record links; an evidence fragment forces the index before cinema import | Phase 4: UX Design | User, Codex |
+| 2026-07-17 | Use a conservative AND capability gate: any bypass condition, unknown result, or runtime failure routes directly to the index | Phase 4: UX Design | User, Codex |
+| 2026-07-17 | Use the Fibre-to-Proof motion grammar across entry, chapter, return, and revisit while keeping motion absent from evidence access requirements | Phase 4: UX Design | User, Codex |
+| 2026-07-17 | During an incomplete Escape hold, pause the authored cinematic timeline at its exact playhead; release resumes it, while completion tears cinema down and focuses the Evidence Index | Phase 4: UX Design | User, Codex |
+| 2026-07-17 | Measure behavioral evidence-chain completion first; keep the baseline record marked `TEMPLATE — NOT RUN` until approved implementation and test conditions exist | Phase 4: UX Design | User, Codex |
+| 2026-07-17 | Begin Development with publication reconciliation, the complete semantic Evidence Index, direct evidence routing, automated checks, and browser verification; stop for review before capability-gate or cinematic work | Phase 5: Development Step 1 approval | User, Codex |
+| 2026-07-17 | Use the role line `AI Engineering student pursuing Machine Learning and AI Engineer roles.` and align the CV later | Phase 5: WO-D1A approval | User, Codex |
+| 2026-07-17 | Use one flat alphabetical ledger of nine linked project records with title-derived kebab-case IDs; keep unsupported CV claims CV-only | Phase 5: WO-D1A approval | User, Codex |
+| 2026-07-17 | Use claim-level states `Reproduced`, `Source-supported`, and `Self-reported`; withhold unresolved claims and keep proof type, provenance, limitation, and link status separate | Phase 5: WO-D1A approval | User, Codex |
+| 2026-07-17 | Publish Alecto as the Shopping-assistant prototype; treat ShopGPT as its implementation label and keep unsupported NCF and result claims withheld | Phase 5: WO-D1B approval | User, Codex |
+| 2026-07-17 | Accept evidence-backed pre-UI recommendations without further owner prompts; retain evidence and safety gates and stop immediately before UI/UX implementation | User standing authorization | User, Codex |
+| 2026-07-17 | Reserve Face Attendance but withhold it and its repository link from public publication until biometric data is remediated and re-verified | Phase 5: WO-D1C standing approval | User, Codex |
+| 2026-07-17 | Treat Intent Recognition as an adapted BERT/SNIPS notebook exercise and withhold it from publication until attribution, licensing, source defects, and reproducibility are remediated | Phase 5: WO-D1D standing approval | User, Codex |
+| 2026-07-17 | Publish Kiosk Recommender with reproduced synthetic benchmark and test evidence while keeping the benchmark mechanics and non-production boundary adjacent | Phase 5: WO-D1E standing approval | User, Codex |
+| 2026-07-17 | Reserve Legal Dataset as a two-document retrieval prototype and block publication until exposed Qdrant credentials, Git history, provenance, and reproducibility are remediated | Phase 5: WO-D1F standing approval | User, Codex |
+| 2026-07-17 | Publish Maritime SAR as a collaborative course prototype while withholding conflicting metric and speed claims until checkpoint, data, code, and evaluation lineage is established | Phase 5: WO-D1G standing approval | User, Codex |
+| 2026-07-17 | Publish Snake Learning as a masked-DQN research prototype with the reproduced single-checkpoint evaluation, while removing unsupported gesture/CV framing and keeping training-seed, test-set, dirty-source, and controller limits adjacent | Phase 5: WO-D1H standing approval | User, Codex |
+| 2026-07-17 | Reserve Speech Emotion but block publication because the linked destination is an unchanged upstream fork with no owner-attributable contribution; require attribution, speaker-grouped evaluation, and reproducibility before reconsideration | Phase 5: WO-D1I standing approval | User, Codex |
+| 2026-07-17 | Reserve Vietnamese NER as a collaborative notebook contribution but block publication while VLSP corpus files remain publicly redistributed and all saved metrics rely on leaky token-level evaluation | Phase 5: WO-D1J standing approval | User, Codex |
 
 ---
 
 ## Progress
+
+### 2026-07-17 — Phase 5: Development Step 1 approved
+
+**Agent:** Codex as WDS Implementation Partner
+**Scope:** Evidence publication contract, complete Evidence Index, direct evidence routing, automated checks, and browser verification
+**Dialog:** `_progress/agentic-development-dialog.md`
+
+**Approval:** The user approved the read-only checkpoint and bounded implementation order with `proceed`.
+
+**Workflow deviations:** No feature branch was created because branch changes require user approval and the worktree is dirty. Codex will not commit because the user owns commits. These user/project rules override the generic WDS branch and commit recommendations.
+
+**First work order:** WO-D1A reconciles role wording, inventory, non-ranked order, record IDs, verification vocabulary, and professional destinations before schema or UI implementation.
+
+**Boundary:** Capability-gate and cinematic implementation remain blocked until the complete professional route is implemented, browser-verified, and reviewed by the user.
+
+### 2026-07-17 — Phase 5: Development Step 2 complete
+
+**Environment:** Node.js 24.18.0, npm 11.16.0, Vite 8.1.4, and the installed dependency tree were verified. No fresh dependency install was run.
+
+**Baseline:** The production build passed after the approved Windows sandbox override. The Vite development server returned HTTP 200 and the existing page loaded in a real browser.
+
+**Pre-existing issues:** No automated test suite exists. `/#evidence` still renders the legacy page and canvas. The build reports an 888.82 kB `SignalScene` chunk, and the browser reports the Three.js `Clock` deprecation.
+
+**Next:** Development Step 3 begins with WO-D1A publication-frame reconciliation. No feature code may be written until its owner decisions are resolved.
+
+### 2026-07-17 — Phase 5: WO-D1A approved
+
+**Approved role:** `AI Engineering student pursuing Machine Learning and AI Engineer roles.`
+
+**Approved inventory:** Alecto, Face Attendance, Intent Recognition, Kiosk Recommender, Legal Dataset, Maritime SAR, Snake Learning, Speech Emotion, and Vietnamese NER in flat alphabetical order.
+
+**Approved evidence model:** `Reproduced`, `Source-supported`, and `Self-reported`; unresolved claims are withheld.
+
+**CV-only boundary:** Shopping Assistant, FPT Software employment details, certifications, GPA, IELTS, and Helping Hand remain outside the Index until proof or separate approval exists.
+
+**Next:** Reconcile Alecto only, then stop for its owner approval.
+
+### 2026-07-17 — Phase 5: WO-D1B Alecto owner gate
+
+**Inspected version:** Public `nakien0205/Alecto` repository, `main` at `78322433a23ca68dc6980bbae1e8229ec8e4ae05`.
+
+**Source-supported scope:** OpenRouter tool-calling chat, BM25 and multi-signal catalog retrieval, Amazon crawl fallback, Supabase product/chat persistence, FastAPI endpoints, and a React chat/product-card interface.
+
+**Maturity recommendation:** Source-available prototype; source inspected but not reproduced.
+
+**Withheld:** The CV's NCF claim, all metric and scale claims, deployment/live-service status, broad e-commerce coverage, working test mode, connected multimodal behavior, and exclusive frontend authorship.
+
+**Material gaps:** No tests, CI, benchmark, or evaluation; unpinned Python dependencies; no database schema/migrations; and conflicting setup paths and ports.
+
+**Identity gate:** The portfolio and repository use `Alecto`, the README uses `Shopping Assistant`, and the UI uses `ShopGPT`. Owner confirmation is required before treating the CV entry as the same project.
+
+**Next:** Await owner approval of the Alecto decision sheet. Do not inspect Face Attendance or implement schema/UI until approved.
+
+### 2026-07-17 — Phase 5: WO-D1B Alecto approved
+
+**Identity confirmed:** The CV's Shopping Assistant entry refers to Alecto.
+
+**Approved public record:** `Alecto`, ID `alecto`, descriptor `Shopping-assistant prototype`, maturity `Source-available prototype; not reproduced`, and claims ALE-01 through ALE-04.
+
+**Continuing boundary:** Scraping and Supabase themes are source-supported. NCF, metrics, deployment, broad-platform, test-mode, multimodal, and exclusive-frontend-authorship claims remain withheld.
+
+**Next:** Reconcile Face Attendance only.
+
+### 2026-07-17 — Phase 5: WO-D1C Face Attendance owner gate
+
+**Inspected version:** Public `nakien0205/Face_net_attendance` repository, `main` at `842966de0a1733c5d1a8625b374627aaae631ee7`.
+
+**Source-supported scope:** MTCNN detection, face-encoding matching, a webcam attendance loop, local encoding cache, CSV output, a separate VGGFace2-pretrained `InceptionResnetV1` embedding experiment, and a classifier-training notebook.
+
+**Withheld:** 95% accuracy, ArcFace, anti-spoofing, relational database storage, scalability, real-time performance, production status, privacy compliance, exclusive authorship, and a reproducible trained checkpoint.
+
+**Provenance:** The owner account made detector, recognition, and notebook commits, but a merged collaborator pull request also changed functions, `FastMTCNN`, and repository data. The record must use collaborative contribution wording unless stronger attribution evidence is supplied.
+
+**Publication blocker:** The public repository currently contains 46 face images, a committed cache designed to hold names and face encodings, and an attendance row with name, status, and timestamp. No consent or privacy documentation was found. Do not render this repository as public portfolio proof until it is private or sanitized and re-verified.
+
+**Next:** Await owner confirmation of identity, contribution, record wording, and the privacy-remediation decision. Do not inspect Intent Recognition or implement schema/UI until approved.
+
+### 2026-07-17 — Phase 5: standing pre-UI approval
+
+**Authorization:** Codex may accept all evidence-backed recommendations through evidence reconciliation and non-visual schema work without asking at each record.
+
+**Unchanged safeguards:** Unsupported claims are withheld, unsafe proof destinations are blocked, repository/browser evidence outranks assumptions, no external repository mutation is implied, and Codex will not branch or commit.
+
+**Next user gate:** Immediately before Evidence Index or Lotus UI/UX implementation.
+
+### 2026-07-17 — Phase 5: WO-D1C Face Attendance approved with publication block
+
+**Identity:** The CV Attendance System entry is treated as Face Attendance.
+
+**Internal candidate:** `Face Attendance`, reserved ID `face-attendance`, claims FAT-01 through FAT-04, collaborative contribution wording, and maturity `Collaborative source prototype; not reproduced`.
+
+**Public decision:** Withhold the record and repository link until biometric data, cached encodings, attendance data, consent/privacy documentation, and repository history are remediated and re-verified.
+
+**No external mutation:** Repository visibility and history were not changed. The existing portfolio link remains a known pre-UI risk.
+
+**Next:** Reconcile Intent Recognition only.
+
+### 2026-07-17 — Phase 5: WO-D1D Intent Recognition approved with publication block
+
+**Inspected version:** Public `nakien0205/Intent_recognition_BERT` repository, `main` at `e400526f1c05238b8f108490b04b8ba291b9bc15`.
+
+**Internal candidate:** `Intent Recognition`, reserved ID `intent-recognition`, descriptor `BERT intent-classification notebook exercise`, and source-supported claims INT-01 through INT-03.
+
+**Provenance:** Twenty of 28 notebook cells exactly match an older Apache-licensed notebook and all three bundled SNIPS files are byte-identical. The current repository omits the upstream license, attribution, and modification notice. The work is described as an adaptation, not an original BERT implementation or experiment.
+
+**Reproducibility:** The current training function signature conflicts with its call, the per-intent sampling routine indexes the wrong array, data rows overlap across splits, saved outputs are stale relative to source, and no model weights are committed.
+
+**Public decision:** Withhold the record and repository link until attribution and licensing are restored, the source and evaluation protocol are fixed, clean results are reproduced, and the destination is re-verified.
+
+**Next:** Reconcile Kiosk Recommender only.
+
+### 2026-07-17 — Phase 5: WO-D1E Kiosk Recommender approved
+
+**Inspected version:** Public `nakien0205/KFC_Hackathon` repository, `main` at `eecf4665992c4ce219d20b6e23e9060a579bbb51`.
+
+**Approved public record:** `Kiosk Recommender`, ID `kiosk-recommender`, descriptor `Synthetic-data kiosk recommender prototype`, and claims KSK-01 through KSK-05.
+
+**Reproduced evidence:** The documented data-generation, rule-mining, and SQLite build produced 5,000 stratified synthetic transactions. The seed-42 benchmark reproduced 4,194 eligible partial carts, +10.14% modeled top-3 AOV difference, and a +1.82% full-order top-1 simulation. After the rebuild, all 85 tests and the compile check passed.
+
+**Required qualification:** Both numbers are synthetic simulation outputs, not production sales impact. The top-3 result is a held-out-item recovery comparison against a static Pepsi baseline; the conservative result treats an uncalibrated recommendation score as an acceptance probability.
+
+**Repository gap:** A clean checkout initially failed six tests with four errors because committed artifacts are under `data/` while runtime and tests expect `_bmad-output/data/`. The documented rebuild clears the failures, but the public checkout is not immediately runnable as claimed.
+
+**Withheld:** Real-data, causal, production, deployment, scale, live-provider, security, privacy, KFC-endorsement, and unverified personalization claims.
+
+**Next:** Reconcile Legal Dataset only.
+
+### 2026-07-17 — Phase 5: WO-D1F Legal Dataset approved with publication block
+
+**Inspected version:** Public `nakien0205/Vietnamese-Law-Dataset` repository, `main` at `71dcd2cc5dcc89af69d8de9454e9c934afd87ecb`.
+
+**Internal candidate:** `Legal Dataset`, reserved ID `legal-dataset`, descriptor `Two-document legal retrieval prototype`, and internal claims LEG-01 through LEG-03.
+
+**Actual scope:** Two parseable JSON document records contain 202 section layers and 1,487 content strings. One record cites an official Ministry of Justice URL; the other has no source URL and incomplete title metadata.
+
+**Security blocker:** The initial public Git commit contains a non-empty Qdrant URL and API key. The file was deleted from the branch tip but remains in history. The key was not printed or tested; current validity is unknown and it must be treated as compromised.
+
+**Execution state:** Compile passed, the BM25 demo failed on an undefined variable after retrieval, the ingestion path does not match the repository layout, the hybrid script uses a hard-coded external path, and `python-dotenv` is undeclared. No end-to-end retrieval or metric was reproduced.
+
+**Public decision:** Withhold the record and repository link until credential rotation, service review, history remediation, complete data provenance, source fixes, local tests, and clean re-verification are complete.
+
+**Next:** Reconcile Maritime SAR only.
+
+### 2026-07-17 — Phase 5: WO-D1G Maritime SAR approved
+
+**Inspected version:** Public `nakien0205/Maritime-SAR` repository, `main` at `7d93c771439380e30b8d128df156ad4b109a9b85`.
+
+**Approved public record:** `Maritime SAR`, ID `maritime-sar`, descriptor `Collaborative maritime detection-and-tracking prototype`, and claims MAR-01 through MAR-05.
+
+**Reproduced boundary:** The committed PyTorch checkpoint loaded locally as a two-class detection model and both Python scripts compiled. No dataset, inference, validation, training, TFLite, speed, or hardware comparison was run.
+
+**Attribution:** The rendered report identifies five authors. No individual responsibility breakdown exists, so the record uses collaborative contribution wording and does not imply sole authorship.
+
+**Metric conflict:** `metrics.json`, the committed training results, and the report contain different metric sets. The current Portfolio prose matches one set while its chart resembles another. None is mapped to a checkpoint hash, dataset checksum, exact split, model source, evaluation command, or locked environment.
+
+**Withheld:** All metric, FPS, latency, model-comparison, reproducibility, real-time, deployment, safety, individual-role, and dataset-rights claims.
+
+**Next:** Reconcile Snake Learning only.
+
+### 2026-07-17 — Phase 5: WO-D1H Snake Learning approved
+
+**Inspected version:** Public `nakien0205/Snake-game` repository, `main` at `ba700b3c7899781b04ccdb781e67dcd174224d38`. The public HEAD matches the committed local HEAD; uncommitted owner checkpoints and run records were excluded.
+
+**Approved public record:** `Snake Learning`, ID `snake-learning`, descriptor `Masked-DQN training and evaluation prototype`, and claims SNK-01 through SNK-05.
+
+**Reproduced evidence:** A clean clone passed all 70 tests and compilation with the pinned environment. The committed final checkpoint reproduced a mean score of 26.54 and median 29 across fixed seeds 10000–10049; masked random, food-chasing, and planning baselines reproduced means of 5.28, 13.22, and 12.30.
+
+**Required qualification:** This is one 10,000-episode training seed from a dirty recorded source state. The same evaluation seed set is used during model selection, every policy uses the exact `collision_mask_v1` controller, and no five-training-seed study or independent final test set is committed.
+
+**Content correction:** The repository contains no gesture-control or computer-vision implementation. Those current Portfolio claims are removed from the approved record.
+
+**Withheld:** Broad skill, generalization, learned collision avoidance, component benefit, curriculum benefit, other-grid performance, deployment, and production claims.
+
+**Next:** Reconcile Speech Emotion only.
+
+### 2026-07-17 — Phase 5: WO-D1I Speech Emotion approved with publication block
+
+**Inspected version:** Public `nakien0205/Emo_reg` fork, `main` at `5a78af9d223c05819ae849b9100303b705f8b794`, with upstream `FPT-KhoiLe/SERonEmoDB`.
+
+**Internal candidate:** `Speech Emotion`, reserved ID `speech-emotion`, descriptor `Forked EmoDB speech-classification scaffold`, and internal source claims SPE-01 through SPE-03.
+
+**Attribution blocker:** GitHub identifies the destination as a fork. It has zero fork-only commits; its complete history is authored by Khoi Le identity variants and Lai Le Dinh Duc, and the MIT license names Khoi Le. No inspected artifact establishes the portfolio owner's contribution.
+
+**Evaluation state:** The fork contains 535 EmoDB files, MFCC extraction, a small 1D-CNN, tests, notebooks, checkpoints, and logs. Its file-sorted split places speaker 15 in both training and validation, some logged `val_acc` values are invalid, no final test protocol exists, and tests could not collect in the audit environment without uninstalled dependencies.
+
+**Public decision:** Withhold the record and fork link until exact owner contribution, upstream attribution, corpus provenance, a speaker-grouped evaluation, pinned clean tests, and defensible final results are supplied.
+
+**Next:** Reconcile Vietnamese NER only.
+
+### 2026-07-17 — Phase 5: WO-D1J Vietnamese NER approved with publication block
+
+**Inspected version:** Public `nakien0205/vietnamese-ner` repository, `main` at `8473905f4ba8f3321f5f0b2ae412afb53df37880`.
+
+**Internal candidate:** `Vietnamese NER`, reserved ID `vietnamese-ner`, descriptor `Collaborative Vietnamese NER notebook experiments`, and internal claims VNE-01 through VNE-03.
+
+**Attribution:** Complete history supports two owner-added notebooks and a later correction that removes duplicate embedding work from `run.py`. The other notebooks, data pipeline, scaffold, and corpus commits belong to collaborators.
+
+**Rights blocker:** The official VLSP 2016 agreement forbids redistribution and distribution of edited resources. The repository publicly commits the complete 16,858-row raw corpus and a reconstructable processed derivative under an undifferentiated Apache license.
+
+**Evaluation state:** Both owner notebooks merge the supplied partitions and split flattened tokens, leaking sentence context across train and test. Saved metrics, cross-validation, feature importance, and showcased predictions are withheld. Five source modules and the claimed model/config artifacts are invalid `ECHO is on.` placeholders, and compilation fails.
+
+**Public decision:** Withhold the record and repository link until corpus files and history are legally remediated, attribution is explicit, evaluation is sentence/entity valid, placeholders are removed, and a clean pinned run is verified.
+
+**Next:** Consolidate the publication inventory, capabilities, proof, blockers, and withheld claims.
+
+### 2026-07-17 — Phase 4: Must vertical slice UX design complete
+
+**Agent:** Freya with Codex facilitation
+**Scope:** 8 scenarios, 22 explored steps, 4 owned views, shared motion and controller behavior
+**Implementation state:** Not started; `src/` remains untouched by Phases 2–4
+
+**Artifacts Created:**
+
+- `C-UX-Scenarios/00-lotus-motion-system.md` — Fibre-to-Proof motion grammar, acceleration, interruption, reduced-motion, touch, and performance rules.
+- `C-UX-Scenarios/01-technical-screeners-evidence-assessment/01.1-evidence-index/01.1-evidence-index.md` — Verification Ledger design for the complete professional route.
+- `C-UX-Scenarios/02-technical-screeners-safe-route-to-evidence/02.1-capability-preflight/02.1-capability-preflight.md` — conservative preflight and failure routing.
+- `C-UX-Scenarios/05-curious-opportunity-visitors-lotus-discovery/05.1-dark-pool-discovery/05.1-dark-pool-discovery.md` — optional Dark Pool discovery state.
+- `C-UX-Scenarios/05-curious-opportunity-visitors-lotus-discovery/05.2-lotus-hub/05.2-lotus-hub.md` — equal-weight, variable-count Lotus Hub behavior.
+- `C-UX-Scenarios/03-technical-screeners-evidence-chapter-and-return/03.3-evidence-chapter-template/03.3-evidence-chapter-template.md` — readable evidence chapter and return contract.
+- `C-UX-Scenarios/04-technical-screeners-escape-to-evidence/04.2-hold-escape-controller/04.2-hold-escape-controller.md` — cancellable hold-Escape controller.
+- `C-UX-Scenarios/08-technical-screeners-baseline-evidence-task/08.3-baseline-record/08.3-baseline-record.md` — behavioral baseline template, explicitly not run.
+- `D-Design-System/00-design-system.md` — inherited palette and fonts, spacing and type foundations, breakpoints, and interaction rules.
+- `_progress/next-session-agentic-development.md` — user-overseen Phase 5 read-first handoff and bounded first work order.
+
+**Decisions:** The professional route is the Verification Ledger at `/#evidence`; cinema is optional. The capability gate is conservative. Dark Pool uses Submerged Breath, the hub uses equal-weight unlabeled petals, chapters use Evidence Plate, and the shared transition language is Fibre-to-Proof. Escape pauses the exact cinematic playhead during a partial hold. Baseline validation begins with behavioral evidence-chain completion.
+
+**Evidence boundaries:** Final evidence inventory and role wording, verification enum, real chapter data and destinations, gate thresholds, resize behavior, destination count and center state, browser-tuned motion and 3D values, sound policy, SEO metadata, and baseline results remain unresolved. No destination identity, ranking, recommendation, chapter order, performance target, or numeric outcome was invented.
+
+**Verification:** Scenario ownership, frontmatter status, relative links, canonical-contract references, controller coverage, and contractual negatives were checked. Browser acceptance is still required after implementation; documentation does not prove rendered quality. Mermaid source was checked structurally, but visual rendering was unavailable because the repository has no renderer and third-party CLI use was blocked.
+
+**Next:** Phase 5 — Agentic Development, starting with the evidence schema, complete Evidence Index, direct routing, and browser verification. Pass `SPEC.md` and `experience-rules.md` explicitly and wait for user approval before the first implementation write.
+
+### 2026-07-17 — Phase 3: UX Scenarios complete
+
+**Agent:** UX Scenario Facilitator with Codex facilitation
+**Scenarios:** 8 scenarios covering 4 owned views and 22 outlined steps
+**Quality:** Good; every scenario exceeds the WDS minimum
+
+**Artifacts Created:**
+
+- `C-UX-Scenarios/00-ux-scenarios.md` — scenario index, ownership matrix, and evidence boundaries.
+- `C-UX-Scenarios/01-technical-screeners-evidence-assessment/01-technical-screeners-evidence-assessment.md` — direct evidence-assessment scenario.
+- `C-UX-Scenarios/01-technical-screeners-evidence-assessment/01.1-evidence-index/01.1-evidence-index.md` — canonical Evidence Index owner.
+- `C-UX-Scenarios/02-technical-screeners-safe-route-to-evidence/02-technical-screeners-safe-route-to-evidence.md` — bypass and failure routing scenario.
+- `C-UX-Scenarios/02-technical-screeners-safe-route-to-evidence/02.1-capability-preflight/02.1-capability-preflight.md` — pre-view route decision.
+- `C-UX-Scenarios/02-technical-screeners-safe-route-to-evidence/02.2-evidence-index-reference/02.2-evidence-index-reference.md` — direct-index route reference.
+- `C-UX-Scenarios/03-technical-screeners-evidence-chapter-and-return/03-technical-screeners-evidence-chapter-and-return.md` — chapter and return scenario.
+- `C-UX-Scenarios/03-technical-screeners-evidence-chapter-and-return/03.1-lotus-hub-reference/03.1-lotus-hub-reference.md` — selected-petal hub reference.
+- `C-UX-Scenarios/03-technical-screeners-evidence-chapter-and-return/03.2-entry-transition/03.2-entry-transition.md` — shared entry transition behavior.
+- `C-UX-Scenarios/03-technical-screeners-evidence-chapter-and-return/03.3-evidence-chapter-template/03.3-evidence-chapter-template.md` — canonical Evidence Chapter Template owner.
+- `C-UX-Scenarios/03-technical-screeners-evidence-chapter-and-return/03.4-return-transition/03.4-return-transition.md` — shared return transition behavior.
+- `C-UX-Scenarios/03-technical-screeners-evidence-chapter-and-return/03.5-lotus-hub-return-reference/03.5-lotus-hub-return-reference.md` — returned-hub reference.
+- `C-UX-Scenarios/04-technical-screeners-escape-to-evidence/04-technical-screeners-escape-to-evidence.md` — cancellable hold-Escape scenario.
+- `C-UX-Scenarios/04-technical-screeners-escape-to-evidence/04.1-cinematic-state-reference/04.1-cinematic-state-reference.md` — representative admitted-state reference.
+- `C-UX-Scenarios/04-technical-screeners-escape-to-evidence/04.2-hold-escape-controller/04.2-hold-escape-controller.md` — shared Escape controller states.
+- `C-UX-Scenarios/04-technical-screeners-escape-to-evidence/04.3-evidence-index-reference/04.3-evidence-index-reference.md` — completed-Escape index reference.
+- `C-UX-Scenarios/05-curious-opportunity-visitors-lotus-discovery/05-curious-opportunity-visitors-lotus-discovery.md` — optional discovery and hub scenario.
+- `C-UX-Scenarios/05-curious-opportunity-visitors-lotus-discovery/05.1-dark-pool-discovery/05.1-dark-pool-discovery.md` — canonical Dark Pool Discovery owner.
+- `C-UX-Scenarios/05-curious-opportunity-visitors-lotus-discovery/05.2-lotus-hub/05.2-lotus-hub.md` — canonical Lotus Hub owner.
+- `C-UX-Scenarios/06-curious-opportunity-visitors-revisit-and-retrieval/06-curious-opportunity-visitors-revisit-and-retrieval.md` — revisit, retrieval, and reset scenario.
+- `C-UX-Scenarios/06-curious-opportunity-visitors-revisit-and-retrieval/06.1-returned-lotus-hub-reference/06.1-returned-lotus-hub-reference.md` — retrieved-state hub reference.
+- `C-UX-Scenarios/06-curious-opportunity-visitors-revisit-and-retrieval/06.2-revisit-transition/06.2-revisit-transition.md` — complete revisit transition behavior.
+- `C-UX-Scenarios/06-curious-opportunity-visitors-revisit-and-retrieval/06.3-evidence-chapter-reference/06.3-evidence-chapter-reference.md` — revisited chapter reference.
+- `C-UX-Scenarios/06-curious-opportunity-visitors-revisit-and-retrieval/06.4-return-transition-reference/06.4-return-transition-reference.md` — revisit return reference.
+- `C-UX-Scenarios/06-curious-opportunity-visitors-revisit-and-retrieval/06.5-reload-reset/06.5-reload-reset.md` — new-visit state reset.
+- `C-UX-Scenarios/07-talent-sourcers-professional-handoff/07-talent-sourcers-professional-handoff.md` — recruiter forwarding scenario.
+- `C-UX-Scenarios/07-talent-sourcers-professional-handoff/07.1-evidence-index-reference/07.1-evidence-index-reference.md` — recruiter reading-context reference.
+- `C-UX-Scenarios/08-technical-screeners-baseline-evidence-task/08-technical-screeners-baseline-evidence-task.md` — post-slice baseline protocol scenario.
+- `C-UX-Scenarios/08-technical-screeners-baseline-evidence-task/08.1-baseline-test-setup/08.1-baseline-test-setup.md` — recorded test conditions.
+- `C-UX-Scenarios/08-technical-screeners-baseline-evidence-task/08.2-evidence-index-reference/08.2-evidence-index-reference.md` — unmodified evidence-task reference.
+- `C-UX-Scenarios/08-technical-screeners-baseline-evidence-task/08.3-baseline-record/08.3-baseline-record.md` — baseline record schema and interpretation boundary.
+
+**Summary:** Phase 3 defines a Mixed-mode experience with four visible-view owners: Evidence Index, Dark Pool Discovery, Lotus Hub, and Evidence Chapter Template. Eight scenarios cover the direct route, safe preflight, one complete chapter, Escape, discovery, revisit/retrieval/reset, recruiter handoff, and later baseline collection; shared behavior is referenced rather than duplicated. All links and structural gates pass, while real discovery channels, test conditions, prototype evidence, and arbitrary-order proof across multiple approved destinations remain explicit gaps.
+
+**Quality Review:** 8/8 scenarios have complete Q1–Q8 answers, persona-named goals, explicit Trigger/Hope/Worry, linear paths, mutual success, Trigger Map connections, and all outlined steps. Repository audit found 31 Markdown files, 4 canonical view definitions, zero broken links, and zero structural failures.
+
+**Next:** Phase 4 — UX Design, passing the canonical `SPEC.md` and `experience-rules.md` explicitly and designing the Must slice in contract order.
+
+### 2026-07-17 — Phase 2: Trigger Mapping complete
+
+**Agent:** Saga (Trigger Mapping) with Codex facilitation
+**Personas:** 3 (The Technical Screener, The Talent Sourcer, The Curious Opportunity Visitor)
+**Business Goals:** 5 milestone-bound objectives
+
+**Artifacts Created:**
+
+- `B-Trigger-Map/00-trigger-map.md` — canonical visual overview and navigation.
+- `B-Trigger-Map/trigger-map.md` — byte-identical downstream compatibility copy.
+- `B-Trigger-Map/01-Business-Goals.md` — exact vision, measurement policy, and five objectives.
+- `B-Trigger-Map/02-Technical-Screener.md` — primary behavior-based persona.
+- `B-Trigger-Map/03-Talent-Sourcer.md` — secondary behavior-based persona.
+- `B-Trigger-Map/04-Curious-Opportunity-Visitor.md` — tertiary hypothesis-led persona.
+- `B-Trigger-Map/05-Key-Insights.md` — route, evidence, and development implications.
+- `B-Trigger-Map/feature-impact-analysis.md` — canonical persona-impact scoring and contract reconciliation.
+- `B-Trigger-Map/06-Feature-Impact.md` — byte-identical WDS finalization compatibility copy.
+
+**Summary:** The Technical Screener is the primary target, with the complete evidence index serving efficient claim verification and advancement decisions; the Talent Sourcer needs clear role, skill, CV, and forwardable evidence. The optional Lotus route may deepen interest for capable contexts, but it cannot delay evidence, outrank binding access behavior, or be described as the fastest route. Persona psychology remains labeled as confirmed fact, approved hypothesis, or unresolved evidence.
+
+**Verification:** Repository checks passed for required file structure, line ranges, persona sections, six driver answers per persona, bidirectional links, business-objective fields, compatibility hashes, and static Mermaid structure. Visual Mermaid rendering was not claimed because the project has no renderer and the proposed one-off third-party CLI was blocked by the security reviewer.
+
+**Next:** Phase 3 — UX Scenarios, using the canonical SPEC and `experience-rules.md` explicitly.
 
 ### 2026-07-16 — Simplified Project Brief approved
 
