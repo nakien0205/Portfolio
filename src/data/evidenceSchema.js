@@ -35,6 +35,11 @@ export const REQUIRED_PROFESSIONAL_LINK_IDS = Object.freeze([
   "cv",
 ]);
 
+export const APPROVED_EVIDENCE_SECTION_HASHES = Object.freeze([
+  "#evidence-ledger",
+  "#evidence-professional-links",
+]);
+
 export function deepFreeze(value) {
   if (!value || typeof value !== "object" || Object.isFrozen(value)) {
     return value;
@@ -508,6 +513,17 @@ export function validateEvidenceIndex(index) {
       addError(errors, "routes.indexHash", 'must equal "#evidence"');
     }
 
+    if (
+      JSON.stringify(index.routes.sectionHashes) !==
+      JSON.stringify(APPROVED_EVIDENCE_SECTION_HASHES)
+    ) {
+      addError(
+        errors,
+        "routes.sectionHashes",
+        "must match the approved Evidence Index section hashes exactly",
+      );
+    }
+
     const expectedRecordHashes = records.map(
       (record) => `#evidence-${record.id}`,
     );
@@ -538,6 +554,7 @@ export function assertValidEvidenceIndex(index) {
 export function getEvidenceIntentHashes(index) {
   return Object.freeze([
     index.routes.indexHash,
+    ...index.routes.sectionHashes,
     ...index.routes.recordHashes,
   ]);
 }

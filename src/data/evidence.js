@@ -708,6 +708,10 @@ export const evidenceIndex = deepFreeze({
   ],
   routes: {
     indexHash: "#evidence",
+    sectionHashes: [
+      "#evidence-ledger",
+      "#evidence-professional-links",
+    ],
     recordHashes: records.map((record) => `#${record.anchor}`),
   },
 });

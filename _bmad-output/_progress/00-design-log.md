@@ -21,7 +21,7 @@
 
 | Task | Started | Agent |
 | --- | --- | --- |
-| UI/UX gate — WO-D2A Complete semantic Evidence Index | Awaiting approval | User + Codex |
+| WO-D2B — Browser acceptance / user review pending | 2026-07-17 | User + Codex |
 
 ---
 
@@ -96,6 +96,8 @@
 | 08-technical-screeners-baseline-evidence-task | 08.2 | Evidence Index Reference | explored | 2026-07-17 |
 | 08-technical-screeners-baseline-evidence-task | 08.3 | Baseline Record | explored | 2026-07-17 |
 | 01-technical-screeners-evidence-assessment | 01.1 | Evidence Index | building | 2026-07-17 |
+| 01-technical-screeners-evidence-assessment | 01.1 | Evidence Index | built | 2026-07-17 |
+| 02-technical-screeners-safe-route-to-evidence | 02.1 | Capability Preflight | building | 2026-07-17 |
 
 **Status values:** `discussed` → `wireframed` → `specified` → `explored` → `building` → `built` → `approved` | `removed`
 
@@ -135,6 +137,8 @@
 | 2026-07-17 | Publish Snake Learning as a masked-DQN research prototype with the reproduced single-checkpoint evaluation, while removing unsupported gesture/CV framing and keeping training-seed, test-set, dirty-source, and controller limits adjacent | Phase 5: WO-D1H standing approval | User, Codex |
 | 2026-07-17 | Reserve Speech Emotion but block publication because the linked destination is an unchanged upstream fork with no owner-attributable contribution; require attribution, speaker-grouped evaluation, and reproducibility before reconsideration | Phase 5: WO-D1I standing approval | User, Codex |
 | 2026-07-17 | Reserve Vietnamese NER as a collaborative notebook contribution but block publication while VLSP corpus files remain publicly redistributed and all saved metrics rely on leaky token-level evaluation | Phase 5: WO-D1J standing approval | User, Codex |
+| 2026-07-17 | Approve WO-D2A to implement the complete semantic Evidence Index, its direct fragment routes, automated checks, and real-browser verification; keep capability-gate and cinematic work out of scope | User approval | User, Codex |
+| 2026-07-17 | Accept WO-D2A after user browser review and approve WO-D2B for the conservative capability gate with exact Evidence Index reuse; keep production cinema disabled while admission thresholds and Dark Pool remain unresolved | User approval | User, Codex |
 
 ---
 
@@ -343,6 +347,53 @@
 **Public decision:** Withhold the record and repository link until corpus files and history are legally remediated, attribution is explicit, evaluation is sentence/entity valid, placeholders are removed, and a clean pinned run is verified.
 
 **Next:** Consolidate the publication inventory, capabilities, proof, blockers, and withheld claims.
+
+### 2026-07-17 — Phase 5: WO-D2A implementation checkpoint
+
+**Implemented:** A complete data-driven Evidence Index, the calm Verification Ledger treatment, direct evidence and section boot routes, post-mount fragment alignment, honest professional-link states, and import-isolated cinematic loading.
+
+**Automated verification:** All 18 Node tests pass. The suite now covers the evidence contract, server-rendered semantic structure, exact records and claims, heading hierarchy, first skip link, external-link semantics, blocked destinations, route resolution, idempotent commitment, and evidence-route import isolation. Node syntax checks, the Vite production build with the runner config loader, and `git diff --check` pass.
+
+**Browser verification:** Wide, medium, narrow, touch-emulated, reduced-motion, and minimum-width reflow layouts were inspected. Direct record and section cold loads, anchor history, target orientation, the interim root route, and the professional close pass. A cold direct-route trace made 25 expected document, React, data, Evidence Index, font, and development-client requests and made zero App, GSAP, React Three Fiber, Three.js, SignalScene, cinematic asset, audio, canvas, or PDF requests. A fresh direct-route console had no warnings or errors.
+
+**Browser-found fixes:** Narrow utility targets now meet 44px; narrow utility visual order matches source order; the artificial 320px minimum that caused classic-scrollbar overflow was removed; direct record fragments align after React mounts; and the ledger and professional-close fragments now survive cold reloads through the strict route allowlist.
+
+**Remaining acceptance gap:** The browser exposed native anchors and a visible Safety-orange focus outline, and skip-link activation moved focus to the ledger. The in-app browser's synthetic Enter command did not dispatch native link navigation, so actual Enter activation is not claimed as verified. A temporary external Playwright CLI was not authorized and was not installed. WO-D2A remains `building` until the user manually confirms Enter activation or explicitly authorizes a separate browser driver.
+
+**Boundary:** Capability-gate and cinematic implementation remain blocked.
+
+### 2026-07-17 — Phase 5: WO-D2A accepted
+
+**User acceptance:** The user confirmed WO-D2A completed after reviewing `http://127.0.0.1:5173/#evidence`. This closes the remaining user-controlled browser-acceptance gate.
+
+**Verified baseline before WO-D2B:** All 18 existing Node tests pass. A fresh browser check rendered the exact Evidence Index with four records, one index owner, zero canvases, and no horizontal overflow. The root route still rendered the legacy interim application.
+
+**Status:** Evidence Index moved from `building` to `built`. No commit was created.
+
+### 2026-07-17 — Phase 5: WO-D2B approved
+
+**Goal:** Implement the conservative capability preflight and reuse the exact owned Evidence Index for every bypass and optional-route failure.
+
+**Approved order:**
+
+1. Add and verify a dependency-light pure preflight controller with the canonical decision order and reason vocabulary.
+2. Route explicit evidence intent, reduced motion, touch/no-fine-pointer, narrow, failed WebGL, constrained runtime, and uncertain results to the same `EvidenceIndex`.
+3. Wire preflight before any optional cinematic import and make optional-route import failure reuse that same owner component.
+4. Verify deterministic decisions, idempotent commitment, import isolation, runtime-object absence, responsive bypass behavior, console state, and network requests.
+
+**Safe-default boundary:** Exact viewport and runtime thresholds, concrete scene WebGL requirements, post-admission resize policy, and Dark Pool remain unresolved. Production `/` cannot positively admit cinema until those inputs and the actual Dark Pool route are approved. It must resolve to the Evidence Index rather than invent thresholds or treat the retired legacy `App` as cinema.
+
+**Out of scope:** Dark Pool, Lotus Hub, GSAP/R3F motion, audio, threshold selection, legacy-page deletion, dependencies, branches, and commits.
+
+### 2026-07-17 — Phase 5: WO-D2B implementation checkpoint
+
+**Implemented:** Added a dependency-free, deterministic capability preflight with the canonical first-match bypass order and strict AND admission. Production reads only approved cheap signals; unresolved viewport, WebGL, runtime, and certainty inputs remain `unknown`, so `/` safely resolves to the exact owned `EvidenceIndex`. Boot now decides before optional loading, never imports the retired `App` as cinema, and reuses the same evidence module after optional-route load, initialization, or cleanup failure.
+
+**Automated verification:** All 28 Node tests pass. The focused capability and route/UI suites pass 16 tests. Syntax checks, the Vite production build with the runner config loader, and `git diff --check` pass. The production output contains one application bundle and no SignalScene, GSAP, React Three Fiber, Three.js, audio, or cinematic match.
+
+**Browser verification:** `/` and `/#evidence` commit route `evidence` and have the same title, heading, four record IDs, evidence IDs, and main-content digest. A cold `/#evidence-snake-learning` load orients the target in view. At 375 × 812 there is no horizontal overflow or clipped record. Reduced-motion and touch/no-fine-pointer emulation both render the same content digest with zero canvas or media elements and no compatibility notice. The observed cold route contains 25 expected development assets and zero App, SignalScene, GSAP, React Three Fiber, Three.js, cinematic media, image, or video request. The console has no warnings or errors.
+
+**Status:** WO-D2B remains `building` until user browser review. Dark Pool and every cinematic import remain disabled. No commit was created.
 
 ### 2026-07-17 — Phase 4: Must vertical slice UX design complete
 

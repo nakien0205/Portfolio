@@ -106,9 +106,11 @@ test("every capability is backed by its declared public records and claims", () 
   });
 });
 
-test("direct evidence intent accepts only the index and approved record hashes", () => {
+test("direct evidence intent accepts only approved index, section, and record hashes", () => {
   assert.deepEqual(getEvidenceIntentHashes(evidenceIndex), [
     "#evidence",
+    "#evidence-ledger",
+    "#evidence-professional-links",
     "#evidence-alecto",
     "#evidence-kiosk-recommender",
     "#evidence-maritime-sar",
