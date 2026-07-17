@@ -26,7 +26,7 @@ const vite = await createServer({
   appType: "custom",
   configFile: false,
   plugins: [reactPlugin()],
-  server: { middlewareMode: true },
+  server: { middlewareMode: true, hmr: false, ws: false },
 });
 const { default: EvidenceIndex } = await vite.ssrLoadModule(
   "/src/components/EvidenceIndex.jsx",
@@ -207,6 +207,14 @@ test("document route commitment is explicit and idempotent", () => {
   assert.equal(
     commitDocumentRoute(PORTFOLIO_ROUTES.EVIDENCE, targetDocument),
     false,
+  );
+  assert.equal(
+    commitDocumentRoute(PORTFOLIO_ROUTES.CINEMATIC, targetDocument),
+    true,
+  );
+  assert.equal(
+    targetDocument.title,
+    "Lotus Experience — Nguyen Trung Kien",
   );
 });
 

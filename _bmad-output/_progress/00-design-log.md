@@ -21,7 +21,7 @@
 
 | Task | Started | Agent |
 | --- | --- | --- |
-| WO-D2B — Browser acceptance / user review pending | 2026-07-17 | User + Codex |
+| WO-D2C — Isolated Dark Pool Discovery building | 2026-07-17 | User + Codex |
 
 ---
 
@@ -98,6 +98,8 @@
 | 01-technical-screeners-evidence-assessment | 01.1 | Evidence Index | building | 2026-07-17 |
 | 01-technical-screeners-evidence-assessment | 01.1 | Evidence Index | built | 2026-07-17 |
 | 02-technical-screeners-safe-route-to-evidence | 02.1 | Capability Preflight | building | 2026-07-17 |
+| 02-technical-screeners-safe-route-to-evidence | 02.1 | Capability Preflight | built | 2026-07-17 |
+| 05-curious-opportunity-visitors-lotus-discovery | 05.1 | Dark Pool Discovery | building | 2026-07-17 |
 
 **Status values:** `discussed` → `wireframed` → `specified` → `explored` → `building` → `built` → `approved` | `removed`
 
@@ -139,6 +141,8 @@
 | 2026-07-17 | Reserve Vietnamese NER as a collaborative notebook contribution but block publication while VLSP corpus files remain publicly redistributed and all saved metrics rely on leaky token-level evaluation | Phase 5: WO-D1J standing approval | User, Codex |
 | 2026-07-17 | Approve WO-D2A to implement the complete semantic Evidence Index, its direct fragment routes, automated checks, and real-browser verification; keep capability-gate and cinematic work out of scope | User approval | User, Codex |
 | 2026-07-17 | Accept WO-D2A after user browser review and approve WO-D2B for the conservative capability gate with exact Evidence Index reuse; keep production cinema disabled while admission thresholds and Dark Pool remain unresolved | User approval | User, Codex |
+| 2026-07-17 | Accept WO-D2B after user browser review; record implementation at commit `2f5462c` with a clean working tree, mark Capability Preflight built, and require separate approval before any subsequent work order | User acceptance | User, Codex |
+| 2026-07-17 | Bound WO-D2C to the lazy cinematic shell and isolated Dark Pool Discovery; keep production admission unresolved and the Hub, chapters, thresholds, sound, Escape, and destination work out of scope | User instruction plus canonical dependency order | User, Codex |
 
 ---
 
@@ -394,6 +398,40 @@
 **Browser verification:** `/` and `/#evidence` commit route `evidence` and have the same title, heading, four record IDs, evidence IDs, and main-content digest. A cold `/#evidence-snake-learning` load orients the target in view. At 375 × 812 there is no horizontal overflow or clipped record. Reduced-motion and touch/no-fine-pointer emulation both render the same content digest with zero canvas or media elements and no compatibility notice. The observed cold route contains 25 expected development assets and zero App, SignalScene, GSAP, React Three Fiber, Three.js, cinematic media, image, or video request. The console has no warnings or errors.
 
 **Status:** WO-D2B remains `building` until user browser review. Dark Pool and every cinematic import remain disabled. No commit was created.
+
+### 2026-07-17 — Phase 5: WO-D2B accepted
+
+**User acceptance:** The user confirmed that the rendered WO-D2B result was reviewed and satisfactory, then explicitly instructed that the acceptance be recorded without starting another work order.
+
+**Repository evidence:** The accepted implementation is present at commit `2f5462cb9b5a3c581eb3cbf3b64f03eab1839f31` (`2f5462c`). `git status --porcelain=v1` returned no entries at the acceptance checkpoint, confirming a clean working tree.
+
+**Status:** Capability Preflight moved from `building` to `built`. WO-D2B is closed. No subsequent work order, Dark Pool implementation, Lotus Hub implementation, motion work, threshold selection, or dependency work has started. Codex did not create a commit.
+
+### 2026-07-17 — Phase 5: WO-D2C started
+
+**User instruction:** Proceed with `WO-D2C`.
+
+**Bounded interpretation:** The live repository had no D2C definition. The next dependency-correct unit is the lazy cinematic route shell plus canonical Scenario 05.1 Dark Pool Discovery. Production capability signals remain unresolved and therefore keep `/` on the exact Evidence Index. A development-only preview may admit the real scene for browser tuning without publishing thresholds.
+
+**Signature pass:** Submerged Breath — one procedural closed Lotus, restrained form-linked water/light response, one sparse autonomous cue, semantic pointer/keyboard parity, and one recognition/pressure/rise/unfurl/settle opening timeline ending at a non-operable Hub handoff shell.
+
+**Out of scope:** Lotus Hub destinations and controls, retrieval, chapters, shared Fibre-to-Proof journeys, acceleration, hold-Escape, audio, completed center, final mapping, production thresholds, resize policy, numeric targets, dependency work, legacy deletion, branches, and commits.
+
+**Baseline:** All 28 tests and the production build pass. At 1440 x 900 and 375 x 812, `/` renders the exact Evidence Index with one H1, four records, zero canvases, no horizontal overflow, and no console warnings or errors.
+
+**Status:** Dark Pool Discovery moved to `building`. No production cinematic admission is authorized by this work order.
+
+### 2026-07-17 — Phase 5: WO-D2C implementation checkpoint
+
+**Implemented:** Added the lazy cinematic shell, development-only `/?preview=dark-pool` admission, exact Evidence fallback, one procedural demand-rendered R3F Dark Pool scene, pointer/keyboard parity, and the bounded GSAP opening timeline. The opening stops at the open non-operable Hub handoff; destination and chapter work remain absent.
+
+**Verification:** All 33 tests pass. Syntax checks, the 47-module production build, preview-isolation check, and `git diff --check` pass. The build keeps the route and 890.55 kB scene in lazy chunks; Vite reports the scene-size warning. Desktop and narrow root checks retain one Evidence H1, four articles, zero canvases, and no horizontal overflow. The cold root requests no cinematic, GSAP, R3F, or Three.js module.
+
+**Browser-found correction:** The user reported that the preview immediately returned to Evidence. Inspection of the installed R3F implementation proved that `Canvas fallback` is mounted as ordinary `<canvas>` child content. The effectful fallback therefore fired even with working WebGL. It was replaced with a pre-Canvas WebGL2 probe and covered by a regression test. The corrected preview retains one ready canvas, advances from `scene-dormant` to `hub-handoff`, and visibly renders both the closed and open Lotus with no exception. One non-fatal dependency warning remains for R3F's use of deprecated `THREE.Clock`.
+
+**Unverified:** User judgment of the rendered composition, pointer/touch response, keyboard focus response, choreography, and performance remains required. Browser success and Codex inspection do not replace the user's taste approval.
+
+**Status:** Remains `building`, pending user review at `http://127.0.0.1:5173/?preview=dark-pool`. Production admission, Hub controls, thresholds, audio, branches, dependencies, and commits remain out of scope.
 
 ### 2026-07-17 — Phase 4: Must vertical slice UX design complete
 

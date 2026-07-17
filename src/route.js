@@ -70,6 +70,8 @@ export function commitDocumentRoute(route, targetDocument) {
 
   if (route === PORTFOLIO_ROUTES.EVIDENCE) {
     targetDocument.title = "Evidence Index — Nguyen Trung Kien";
+  } else if (route === PORTFOLIO_ROUTES.CINEMATIC) {
+    targetDocument.title = "Lotus Experience — Nguyen Trung Kien";
   }
 
   return true;
