@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
+import { GPUComputationRenderer } from "three/addons/misc/GPUComputationRenderer.js";
 import {
   DARK_POOL_CAMERA,
+  DARK_POOL_PHASE,
   DARK_POOL_RENDERER_OPTIONS,
+  DARK_POOL_WATER,
+  getDarkPoolPointerStroke,
   getDarkPoolCameraDistance,
   getDarkPoolCameraPosition,
   supportsDarkPoolWebGL,
@@ -35,60 +39,214 @@ const LOTUS_SHELL = Object.freeze([
   })),
 ]);
 
+const waterComputeShader = `
+  uniform vec2 uStrokeStartUv;
+  uniform vec2 uStrokeEndUv;
+  uniform vec2 uStrokeDirection;
+  uniform float uStrokeStrength;
+  uniform float uStrokeRadius;
+  uniform float uReset;
+
+  float compactKernel(vec2 delta, float radius) {
+    float normalizedDistance = length(delta) / max(radius, 0.0001);
+    float weight = max(0.0, 1.0 - normalizedDistance * normalizedDistance);
+    return weight * weight;
+  }
+
+  void main() {
+    vec2 cellSize = 1.0 / resolution.xy;
+    vec2 uv = gl_FragCoord.xy * cellSize;
+    if (uReset > 0.5) {
+      gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+      return;
+    }
+
+    vec4 waterState = texture2D(textureWater, uv);
+    float height = waterState.r;
+    float velocity = waterState.g;
+
+    float left = texture2D(
+      textureWater,
+      clamp(uv - vec2(cellSize.x, 0.0), vec2(0.0), vec2(1.0))
+    ).r;
+    float right = texture2D(
+      textureWater,
+      clamp(uv + vec2(cellSize.x, 0.0), vec2(0.0), vec2(1.0))
+    ).r;
+    float down = texture2D(
+      textureWater,
+      clamp(uv - vec2(0.0, cellSize.y), vec2(0.0), vec2(1.0))
+    ).r;
+    float up = texture2D(
+      textureWater,
+      clamp(uv + vec2(0.0, cellSize.y), vec2(0.0), vec2(1.0))
+    ).r;
+
+    float laplacian = left + right + down + up - 4.0 * height;
+    velocity += laplacian * ${DARK_POOL_WATER.waveStiffness.toFixed(6)};
+
+    if (uStrokeStrength > 0.0) {
+      float safeRadius = max(uStrokeRadius, 0.0001);
+      vec2 segment = uStrokeEndUv - uStrokeStartUv;
+      float segmentLengthSquared = max(dot(segment, segment), 0.0000001);
+      float segmentProgress = clamp(
+        dot(uv - uStrokeStartUv, segment) / segmentLengthSquared,
+        0.0,
+        1.0
+      );
+      vec2 closestPoint = uStrokeStartUv + segment * segmentProgress;
+      vec2 radialDelta = uv - closestPoint;
+      vec2 perpendicular = vec2(-uStrokeDirection.y, uStrokeDirection.x);
+      float lateral = dot(radialDelta, perpendicular) / safeRadius;
+      float radial = length(radialDelta) / safeRadius;
+      float capsule = 1.0 - smoothstep(0.62, 1.0, radial);
+      float centerChannel =
+        1.0 - smoothstep(0.0, 0.38, abs(lateral));
+      float sideRidges =
+        smoothstep(0.22, 0.55, abs(lateral)) *
+        (1.0 - smoothstep(0.55, 0.92, abs(lateral)));
+
+      vec2 bowCenter = uStrokeEndUv + uStrokeDirection * safeRadius * 0.38;
+      vec2 wakeCenter = uStrokeEndUv - uStrokeDirection * safeRadius * 0.58;
+      float bow = compactKernel(uv - bowCenter, safeRadius * 0.82);
+      float wake = compactKernel(uv - wakeCenter, safeRadius);
+      float sweptWake =
+        capsule * (sideRidges * 0.52 - centerChannel * 0.2);
+      float directionalImpulse = sweptWake + bow * 0.78 - wake * 0.3;
+      velocity += directionalImpulse * uStrokeStrength;
+    }
+
+    float edgeDistance = min(
+      min(uv.x, 1.0 - uv.x),
+      min(uv.y, 1.0 - uv.y)
+    );
+    float boundary = smoothstep(0.0, 0.055, edgeDistance);
+    velocity *=
+      ${DARK_POOL_WATER.velocityDamping.toFixed(6)} *
+      mix(0.72, 1.0, boundary);
+    velocity = clamp(
+      velocity,
+      -${DARK_POOL_WATER.maximumVelocity.toFixed(6)},
+      ${DARK_POOL_WATER.maximumVelocity.toFixed(6)}
+    );
+    height += velocity;
+    height *=
+      ${DARK_POOL_WATER.heightDamping.toFixed(6)} *
+      mix(0.9, 1.0, boundary);
+    height = clamp(
+      height,
+      -${DARK_POOL_WATER.maximumHeight.toFixed(6)},
+      ${DARK_POOL_WATER.maximumHeight.toFixed(6)}
+    );
+
+    gl_FragColor = vec4(height, velocity, 0.0, 1.0);
+  }
+`;
+
 const waterVertexShader = `
-  uniform vec2 uPointer;
-  uniform float uResponse;
-  uniform float uCue;
-  uniform float uPressure;
+  uniform sampler2D uWaterState;
+  uniform vec2 uTexelSize;
+  uniform float uDisplacementScale;
+  uniform float uNormalScale;
   varying vec2 vUv;
-  varying float vLift;
+  varying float vHeight;
+  varying vec3 vWaterNormal;
+
+  float readHeightSmooth(vec2 sampleUv) {
+    vec2 textureSize = 1.0 / uTexelSize;
+    vec2 gridPosition =
+      clamp(sampleUv, vec2(0.0), vec2(1.0)) * textureSize - 0.5;
+    vec2 baseIndex = floor(gridPosition);
+    vec2 blend = fract(gridPosition);
+    vec2 maximumIndex = textureSize - 1.0;
+    vec2 index00 = clamp(baseIndex, vec2(0.0), maximumIndex);
+    vec2 index10 = clamp(
+      baseIndex + vec2(1.0, 0.0),
+      vec2(0.0),
+      maximumIndex
+    );
+    vec2 index01 = clamp(
+      baseIndex + vec2(0.0, 1.0),
+      vec2(0.0),
+      maximumIndex
+    );
+    vec2 index11 = clamp(baseIndex + 1.0, vec2(0.0), maximumIndex);
+    float height00 = texture2D(
+      uWaterState,
+      (index00 + 0.5) * uTexelSize
+    ).r;
+    float height10 = texture2D(
+      uWaterState,
+      (index10 + 0.5) * uTexelSize
+    ).r;
+    float height01 = texture2D(
+      uWaterState,
+      (index01 + 0.5) * uTexelSize
+    ).r;
+    float height11 = texture2D(
+      uWaterState,
+      (index11 + 0.5) * uTexelSize
+    ).r;
+    return mix(
+      mix(height00, height10, blend.x),
+      mix(height01, height11, blend.x),
+      blend.y
+    );
+  }
 
   void main() {
     vUv = uv;
-    vec2 centered = uv - 0.5;
-    vec2 pointerDelta = centered - uPointer;
-    float localField = exp(-24.0 * dot(pointerDelta, pointerDelta));
-    float centerField = exp(-36.0 * dot(centered, centered));
-    float ring = sin(length(pointerDelta) * 58.0 - uPressure * 6.0) * 0.5 + 0.5;
-    float lift = localField * ring * uResponse * 0.055;
-    lift += centerField * (uCue * 0.045 - uPressure * 0.07);
+    float height = readHeightSmooth(uv);
+    float left = readHeightSmooth(uv - vec2(uTexelSize.x, 0.0));
+    float right = readHeightSmooth(uv + vec2(uTexelSize.x, 0.0));
+    float down = readHeightSmooth(uv - vec2(0.0, uTexelSize.y));
+    float up = readHeightSmooth(uv + vec2(0.0, uTexelSize.y));
+
+    vHeight = height;
+    vWaterNormal = normalize(
+      vec3(
+        (left - right) * uNormalScale,
+        (down - up) * uNormalScale,
+        1.0
+      )
+    );
 
     vec3 displaced = position;
-    displaced.z += lift;
-    vLift = lift;
+    displaced.z += height * uDisplacementScale;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(displaced, 1.0);
   }
 `;
 
 const waterFragmentShader = `
-  uniform vec2 uPointer;
-  uniform float uResponse;
   uniform float uCue;
   uniform float uIntent;
-  uniform float uPressure;
   varying vec2 vUv;
-  varying float vLift;
+  varying float vHeight;
+  varying vec3 vWaterNormal;
 
   void main() {
     vec2 centered = vUv - 0.5;
-    vec2 pointerDelta = centered - uPointer;
-    float localField = exp(-22.0 * dot(pointerDelta, pointerDelta));
     float centerField = exp(-34.0 * dot(centered, centered));
     float radius = length(centered);
-    float contourBand = abs(fract(radius * 18.0 - uPressure * 0.28) - 0.5);
-    float contour = 1.0 - smoothstep(0.035, 0.1, contourBand);
-    contour *= 1.0 - smoothstep(0.1, 0.7, radius);
+    vec3 normal = normalize(vWaterNormal);
+    vec3 lightDirection = normalize(vec3(-0.24, 0.35, 0.91));
+    vec3 sheenDirection = normalize(vec3(0.28, -0.18, 0.94));
+    float directional = max(dot(normal, lightDirection), 0.0);
+    float slope = clamp(length(normal.xy), 0.0, 1.0);
+    float sheen = pow(max(dot(normal, sheenDirection), 0.0), 18.0);
 
     vec3 pelagic = vec3(0.008, 0.043, 0.052);
     vec3 deepWater = vec3(0.027, 0.125, 0.137);
     vec3 sonar = vec3(0.416, 0.776, 0.733);
-    vec3 color = mix(pelagic, deepWater, 0.23 + contour * 0.08);
-    color += sonar * localField * uResponse * 0.24;
-    color += sonar * centerField * (uCue * 0.16 + uIntent * 0.2);
-    color += sonar * max(vLift, 0.0) * 1.6;
+    float waveSignal = clamp(abs(vHeight) * 30.0 + slope * 0.8, 0.0, 1.0);
+    float depthMix = clamp(0.34 + vHeight * 1.5, 0.24, 0.46);
+    vec3 color = mix(pelagic, deepWater, depthMix);
+    color *= 0.68 + directional * 0.38;
+    color += sonar * (waveSignal * 0.24 + sheen * 0.04);
+    color += sonar * centerField * (uCue * 0.09 + uIntent * 0.1);
 
     float vignette = 1.0 - smoothstep(0.2, 0.72, radius);
-    color *= 0.58 + vignette * 0.42;
+    color *= 0.56 + vignette * 0.44;
     gl_FragColor = vec4(color, 1.0);
   }
 `;
@@ -145,6 +303,12 @@ function createRuntimeState() {
   return {
     pointerX: 0,
     pointerY: 0,
+    pointerTargetX: 0,
+    pointerTargetY: 0,
+    pointerInputActive: 0,
+    pointerEventSequence: 0,
+    pointerEventTime: 0,
+    waterResetSequence: 0,
     response: 0,
     intent: 0,
     cue: 0,
@@ -194,6 +358,14 @@ function RuntimeController({ motionRef, runtimeRef }) {
     const targetIntent = Math.max(motion.hover, motion.focus);
     const targetResponse = motion.pointerActive;
 
+    runtime.pointerTargetX = motion.pointerX;
+    runtime.pointerTargetY = motion.pointerY;
+    runtime.pointerInputActive =
+      motion.phase === DARK_POOL_PHASE.DORMANT ? targetResponse : 0;
+    runtime.pointerEventSequence = motion.pointerEventSequence;
+    runtime.pointerEventTime = motion.pointerEventTime;
+    runtime.waterResetSequence = motion.waterResetSequence;
+
     runtime.pointerX = damp(runtime.pointerX, motion.pointerX, 5.8, delta);
     runtime.pointerY = damp(runtime.pointerY, motion.pointerY, 5.8, delta);
     runtime.response = damp(runtime.response, targetResponse, 4.2, delta);
@@ -237,36 +409,352 @@ function RuntimeController({ motionRef, runtimeRef }) {
   return null;
 }
 
-function WaterSurface({ runtimeRef }) {
+function WaterSurface({ runtimeRef, onRuntimeFailure }) {
   const materialRef = useRef(null);
-  const uniforms = useMemo(
+  const computeRef = useRef(null);
+  const activityRef = useRef({
+    accumulator: 0,
+    hasPointerSample: false,
+    lastPointerSequence: 0,
+    lastResetSequence: 0,
+    previousPointerTime: 0,
+    previousPointerUv: new THREE.Vector2(),
+    remainingSteps: 0,
+  });
+  const gl = useThree((state) => state.gl);
+  const camera = useThree((state) => state.camera);
+  const invalidate = useThree((state) => state.invalidate);
+  const fallbackTexture = useMemo(() => {
+    const texture = new THREE.DataTexture(
+      new Uint8Array([0, 0, 0, 255]),
+      1,
+      1,
+      THREE.RGBAFormat,
+      THREE.UnsignedByteType,
+    );
+    texture.minFilter = THREE.NearestFilter;
+    texture.magFilter = THREE.NearestFilter;
+    texture.needsUpdate = true;
+    return texture;
+  }, []);
+  const raycastState = useMemo(
     () => ({
-      uPointer: { value: new THREE.Vector2(0, 0) },
-      uResponse: { value: 0 },
-      uCue: { value: 0 },
-      uIntent: { value: 0 },
-      uPressure: { value: 0 },
+      intersection: new THREE.Vector3(),
+      pointerNdc: new THREE.Vector2(),
+      pointerUv: new THREE.Vector2(),
+      raycaster: new THREE.Raycaster(),
+      strokeEndUv: new THREE.Vector2(0.5, 0.5),
+      strokeStartUv: new THREE.Vector2(0.5, 0.5),
+      waterPlane: new THREE.Plane(
+        new THREE.Vector3(0, 1, 0),
+        -DARK_POOL_WATER.surfaceY,
+      ),
     }),
     [],
   );
+  const uniforms = useMemo(
+    () => ({
+      uWaterState: { value: fallbackTexture },
+      uTexelSize: {
+        value: new THREE.Vector2(
+          1 / DARK_POOL_WATER.simulationResolution,
+          1 / DARK_POOL_WATER.simulationResolution,
+        ),
+      },
+      uDisplacementScale: { value: 0.9 },
+      uNormalScale: { value: 48 },
+      uCue: { value: 0 },
+      uIntent: { value: 0 },
+    }),
+    [fallbackTexture],
+  );
 
-  useFrame(() => {
-    if (!materialRef.current) {
+  useEffect(() => () => fallbackTexture.dispose(), [fallbackTexture]);
+
+  useEffect(() => {
+    let gpuCompute = null;
+
+    try {
+      if (
+        !gl.capabilities.isWebGL2 ||
+        !gl.extensions.has("EXT_color_buffer_float")
+      ) {
+        throw new Error(
+          "Dark Pool water requires renderable floating-point textures.",
+        );
+      }
+
+      gpuCompute = new GPUComputationRenderer(
+        DARK_POOL_WATER.simulationResolution,
+        DARK_POOL_WATER.simulationResolution,
+        gl,
+      );
+      gpuCompute.setDataType(THREE.FloatType);
+
+      const initialWaterState = gpuCompute.createTexture();
+      const initialData = initialWaterState.image.data;
+      for (let index = 3; index < initialData.length; index += 4) {
+        initialData[index] = 1;
+      }
+
+      const waterVariable = gpuCompute.addVariable(
+        "textureWater",
+        waterComputeShader,
+        initialWaterState,
+      );
+      gpuCompute.setVariableDependencies(waterVariable, [waterVariable]);
+
+      const computeUniforms = waterVariable.material.uniforms;
+      computeUniforms.uStrokeStartUv = {
+        value: new THREE.Vector2(0.5, 0.5),
+      };
+      computeUniforms.uStrokeEndUv = {
+        value: new THREE.Vector2(0.5, 0.5),
+      };
+      computeUniforms.uStrokeDirection = {
+        value: new THREE.Vector2(1, 0),
+      };
+      computeUniforms.uStrokeStrength = { value: 0 };
+      computeUniforms.uStrokeRadius = {
+        value: DARK_POOL_WATER.strokeRadius,
+      };
+      computeUniforms.uReset = { value: 0 };
+
+      const initializationError = gpuCompute.init();
+      if (initializationError !== null) {
+        throw new Error(
+          `Dark Pool water failed to initialize: ${initializationError}`,
+        );
+      }
+
+      computeRef.current = {
+        gpuCompute,
+        uniforms: computeUniforms,
+        waterVariable,
+      };
+      uniforms.uWaterState.value =
+        gpuCompute.getCurrentRenderTarget(waterVariable).texture;
+      if (materialRef.current) {
+        materialRef.current.uniforms.uWaterState.value =
+          uniforms.uWaterState.value;
+      }
+      invalidate();
+    } catch (error) {
+      gpuCompute?.dispose();
+      gpuCompute = null;
+      onRuntimeFailure(
+        error instanceof Error
+          ? error
+          : new Error("Dark Pool water failed to initialize."),
+      );
+    }
+
+    return () => {
+      if (computeRef.current?.gpuCompute === gpuCompute) {
+        computeRef.current = null;
+      }
+      gpuCompute?.dispose();
+    };
+  }, [gl, invalidate, onRuntimeFailure, uniforms]);
+
+  useFrame((_, rawDelta) => {
+    const runtime = runtimeRef.current;
+    const materialUniforms = materialRef.current?.uniforms;
+    if (materialUniforms) {
+      materialUniforms.uCue.value = runtime.cue;
+      materialUniforms.uIntent.value = runtime.intent;
+    }
+
+    const compute = computeRef.current;
+    if (!compute) {
       return;
     }
 
-    const runtime = runtimeRef.current;
-    const values = materialRef.current.uniforms;
-    values.uPointer.value.set(runtime.pointerX * 0.22, runtime.pointerY * 0.2);
-    values.uResponse.value = runtime.response;
-    values.uCue.value = runtime.cue;
-    values.uIntent.value = runtime.intent;
-    values.uPressure.value = runtime.pressure;
+    const activity = activityRef.current;
+    const shouldResetWater =
+      runtime.waterResetSequence !== activity.lastResetSequence;
+    if (shouldResetWater) {
+      activity.lastResetSequence = runtime.waterResetSequence;
+      activity.lastPointerSequence = runtime.pointerEventSequence;
+      activity.hasPointerSample = false;
+      activity.previousPointerTime = 0;
+      activity.remainingSteps = 0;
+      activity.accumulator = 0;
+      compute.uniforms.uStrokeStrength.value = 0;
+      compute.uniforms.uReset.value = 1;
+      compute.gpuCompute.compute();
+      compute.gpuCompute.compute();
+      compute.uniforms.uReset.value = 0;
+
+      const resetTexture = compute.gpuCompute.getCurrentRenderTarget(
+        compute.waterVariable,
+      ).texture;
+      uniforms.uWaterState.value = resetTexture;
+      if (materialUniforms) {
+        materialUniforms.uWaterState.value = resetTexture;
+      }
+      return;
+    }
+
+    let stroke = null;
+    const pointerActive = runtime.pointerInputActive > 0.5;
+    const hasNewPointerEvent =
+      pointerActive &&
+      runtime.pointerEventSequence !== activity.lastPointerSequence;
+
+    if (hasNewPointerEvent) {
+      activity.lastPointerSequence = runtime.pointerEventSequence;
+      raycastState.pointerNdc.set(
+        runtime.pointerTargetX,
+        runtime.pointerTargetY,
+      );
+      raycastState.raycaster.setFromCamera(raycastState.pointerNdc, camera);
+      const intersection = raycastState.raycaster.ray.intersectPlane(
+        raycastState.waterPlane,
+        raycastState.intersection,
+      );
+
+      if (intersection) {
+        raycastState.pointerUv.set(
+          0.5 + intersection.x / DARK_POOL_WATER.surfaceSize,
+          0.5 - intersection.z / DARK_POOL_WATER.surfaceSize,
+        );
+        const pointerInsideWater =
+          raycastState.pointerUv.x >= 0 &&
+          raycastState.pointerUv.x <= 1 &&
+          raycastState.pointerUv.y >= 0 &&
+          raycastState.pointerUv.y <= 1;
+        if (pointerInsideWater) {
+          const elapsedMs =
+            runtime.pointerEventTime - activity.previousPointerTime;
+          const canCreateStroke =
+            activity.hasPointerSample &&
+            elapsedMs > 0 &&
+            elapsedMs <= DARK_POOL_WATER.strokeMaximumGapMs;
+
+          if (canCreateStroke) {
+            stroke = getDarkPoolPointerStroke(
+              activity.previousPointerUv.x,
+              activity.previousPointerUv.y,
+              activity.previousPointerTime,
+              raycastState.pointerUv.x,
+              raycastState.pointerUv.y,
+              runtime.pointerEventTime,
+            );
+
+            if (stroke) {
+              raycastState.strokeStartUv.copy(activity.previousPointerUv);
+              raycastState.strokeEndUv.copy(raycastState.pointerUv);
+            }
+          }
+
+          activity.previousPointerUv.copy(raycastState.pointerUv);
+          activity.previousPointerTime = runtime.pointerEventTime;
+          activity.hasPointerSample = true;
+        } else {
+          activity.hasPointerSample = false;
+        }
+      } else {
+        activity.hasPointerSample = false;
+      }
+    } else {
+      if (!pointerActive) {
+        activity.hasPointerSample = false;
+        activity.lastPointerSequence = runtime.pointerEventSequence;
+      }
+    }
+
+    const hasStroke = stroke !== null;
+    if (hasStroke) {
+      activity.remainingSteps = DARK_POOL_WATER.settleSteps;
+      activity.accumulator = Math.max(
+        activity.accumulator,
+        DARK_POOL_WATER.fixedStepSeconds,
+      );
+    }
+
+    if (!hasStroke && activity.remainingSteps <= 0) {
+      activity.accumulator = 0;
+      return;
+    }
+
+    activity.accumulator += Math.min(rawDelta, 0.05);
+    let substeps = Math.min(
+      DARK_POOL_WATER.maxSubsteps,
+      activity.remainingSteps,
+      Math.floor(
+        activity.accumulator / DARK_POOL_WATER.fixedStepSeconds,
+      ),
+    );
+    if (hasStroke && substeps === 0) {
+      substeps = 1;
+    }
+
+    if (substeps === 0) {
+      invalidate();
+      return;
+    }
+
+    activity.accumulator = Math.max(
+      0,
+      activity.accumulator - substeps * DARK_POOL_WATER.fixedStepSeconds,
+    );
+
+    if (hasStroke) {
+      compute.uniforms.uStrokeStartUv.value.copy(
+        raycastState.strokeStartUv,
+      );
+      compute.uniforms.uStrokeEndUv.value.copy(raycastState.strokeEndUv);
+      compute.uniforms.uStrokeDirection.value.set(
+        stroke.directionX,
+        stroke.directionY,
+      );
+    }
+    compute.uniforms.uStrokeRadius.value = DARK_POOL_WATER.strokeRadius;
+
+    for (let step = 0; step < substeps; step += 1) {
+      compute.uniforms.uStrokeStrength.value =
+        step === 0 && hasStroke ? stroke.strength : 0;
+      compute.gpuCompute.compute();
+    }
+    compute.uniforms.uStrokeStrength.value = 0;
+    activity.remainingSteps = Math.max(
+      0,
+      activity.remainingSteps - substeps,
+    );
+
+    if (activity.remainingSteps <= 0) {
+      activity.accumulator = 0;
+      compute.uniforms.uReset.value = 1;
+      compute.gpuCompute.compute();
+      compute.gpuCompute.compute();
+      compute.uniforms.uReset.value = 0;
+    } else {
+      invalidate();
+    }
+
+    const currentWaterTexture = compute.gpuCompute.getCurrentRenderTarget(
+      compute.waterVariable,
+    ).texture;
+    uniforms.uWaterState.value = currentWaterTexture;
+    if (materialUniforms) {
+      materialUniforms.uWaterState.value = currentWaterTexture;
+    }
   });
 
   return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.86, 0]}>
-      <planeGeometry args={[14, 14, 56, 56]} />
+    <mesh
+      rotation={[-Math.PI / 2, 0, 0]}
+      position={[0, DARK_POOL_WATER.surfaceY, 0]}
+    >
+      <planeGeometry
+        args={[
+          DARK_POOL_WATER.surfaceSize,
+          DARK_POOL_WATER.surfaceSize,
+          DARK_POOL_WATER.surfaceSegments,
+          DARK_POOL_WATER.surfaceSegments,
+        ]}
+      />
       <shaderMaterial
         ref={materialRef}
         uniforms={uniforms}
@@ -554,7 +1042,12 @@ function LocalLight({ runtimeRef }) {
   );
 }
 
-function DarkPoolWorld({ motionRef, onActivate, onHoverChange }) {
+function DarkPoolWorld({
+  motionRef,
+  onActivate,
+  onHoverChange,
+  onRuntimeFailure,
+}) {
   const runtimeRef = useRef(createRuntimeState());
 
   return (
@@ -577,7 +1070,10 @@ function DarkPoolWorld({ motionRef, onActivate, onHoverChange }) {
       <RuntimeController motionRef={motionRef} runtimeRef={runtimeRef} />
       <CameraRig runtimeRef={runtimeRef} />
       <LocalLight runtimeRef={runtimeRef} />
-      <WaterSurface runtimeRef={runtimeRef} />
+      <WaterSurface
+        runtimeRef={runtimeRef}
+        onRuntimeFailure={onRuntimeFailure}
+      />
       <LotusForm
         runtimeRef={runtimeRef}
         onActivate={onActivate}
@@ -640,6 +1136,7 @@ export default function DarkPoolScene({
         motionRef={motionRef}
         onActivate={onActivate}
         onHoverChange={onHoverChange}
+        onRuntimeFailure={onRuntimeFailure}
       />
     </Canvas>
   );

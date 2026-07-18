@@ -1,17 +1,14 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
+import { DARK_POOL_PHASE } from "../darkPoolRuntime.js";
 import "../cinematic.css";
 
 const DarkPoolScene = lazy(() => import("./DarkPoolScene.jsx"));
 
 gsap.registerPlugin(useGSAP);
 
-export const DARK_POOL_PHASE = Object.freeze({
-  DORMANT: "scene-dormant",
-  OPENING: "opening",
-  HUB_HANDOFF: "hub-handoff",
-});
+export { DARK_POOL_PHASE };
 
 export function createDarkPoolMotionState() {
   return {
@@ -19,6 +16,9 @@ export function createDarkPoolMotionState() {
     pointerX: 0,
     pointerY: 0,
     pointerActive: 0,
+    pointerEventSequence: 0,
+    pointerEventTime: 0,
+    waterResetSequence: 0,
     hover: 0,
     focus: 0,
     cue: 0,
@@ -74,6 +74,12 @@ export default function CinematicRoute({
     wakeScene();
   }, [wakeScene]);
 
+  const resetWaterInteraction = useCallback(() => {
+    resetTransientIntent();
+    motionRef.current.waterResetSequence += 1;
+    wakeScene();
+  }, [resetTransientIntent, wakeScene]);
+
   useEffect(() => {
     mountedRef.current = true;
 
@@ -119,14 +125,19 @@ export default function CinematicRoute({
         const shouldPause = document.hidden;
         cueTimelineRef.current?.paused(shouldPause);
         openingTimelineRef.current?.paused(shouldPause);
+        if (shouldPause) {
+          resetWaterInteraction();
+        } else {
+          wakeScene();
+        }
       };
 
       document.addEventListener("visibilitychange", handleVisibility);
-      window.addEventListener("blur", resetTransientIntent);
+      window.addEventListener("blur", resetWaterInteraction);
 
       return () => {
         document.removeEventListener("visibilitychange", handleVisibility);
-        window.removeEventListener("blur", resetTransientIntent);
+        window.removeEventListener("blur", resetWaterInteraction);
         cueTimelineRef.current?.kill();
         openingTimelineRef.current?.kill();
         cueTimelineRef.current = null;
@@ -244,6 +255,8 @@ export default function CinematicRoute({
         Math.min(1, 1 - ((event.clientY - bounds.top) / bounds.height) * 2),
       );
       motion.pointerActive = 1;
+      motion.pointerEventSequence += 1;
+      motion.pointerEventTime = event.timeStamp;
       wakeScene();
     },
     [phase, wakeScene],

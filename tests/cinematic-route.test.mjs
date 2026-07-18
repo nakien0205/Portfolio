@@ -16,6 +16,8 @@ import { CAPABILITY_REASON, CAPABILITY_RESULT } from "../src/capabilityPreflight
 import {
   DARK_POOL_CAMERA,
   DARK_POOL_RENDERER_OPTIONS,
+  DARK_POOL_WATER,
+  getDarkPoolPointerStroke,
   getDarkPoolCameraDistance,
   getDarkPoolCameraPosition,
   supportsDarkPoolWebGL,
@@ -89,6 +91,9 @@ test("the Dark Pool activation boundary is explicit and idempotent", () => {
     pointerX: 0,
     pointerY: 0,
     pointerActive: 0,
+    pointerEventSequence: 0,
+    pointerEventTime: 0,
+    waterResetSequence: 0,
     hover: 0,
     focus: 0,
     cue: 0,
@@ -148,6 +153,95 @@ test("the Dark Pool camera contract is 30 degrees before activation and 90 degre
   assert.equal(
     getDarkPoolCameraDistance(16 / 9, 1),
     DARK_POOL_CAMERA.orbitDistance,
+  );
+});
+
+test("the Dark Pool water budget is desktop-first, bounded, and able to settle", () => {
+  assert.equal(DARK_POOL_WATER.simulationResolution, 192);
+  assert.equal(DARK_POOL_WATER.surfaceSize, 14);
+  assert.equal(DARK_POOL_WATER.surfaceY, -0.86);
+  assert.equal(DARK_POOL_WATER.surfaceSegments, 192);
+  assert.equal(DARK_POOL_WATER.fixedStepSeconds, 1 / 60);
+  assert.equal(DARK_POOL_WATER.maxSubsteps, 2);
+  assert.ok(DARK_POOL_WATER.waveStiffness > 0);
+  assert.ok(DARK_POOL_WATER.waveStiffness < 0.25);
+  assert.ok(DARK_POOL_WATER.velocityDamping > 0);
+  assert.ok(DARK_POOL_WATER.velocityDamping < 1);
+  assert.ok(DARK_POOL_WATER.heightDamping > 0);
+  assert.ok(DARK_POOL_WATER.heightDamping < 1);
+  assert.ok(DARK_POOL_WATER.maximumHeight > 0);
+  assert.ok(DARK_POOL_WATER.maximumVelocity > 0);
+  assert.ok(DARK_POOL_WATER.strokeRadius <= 0.014);
+  assert.ok(
+    DARK_POOL_WATER.strokeRadius * DARK_POOL_WATER.simulationResolution >= 2,
+  );
+  assert.ok(
+    DARK_POOL_WATER.strokeReferenceTravel < DARK_POOL_WATER.strokeRadius,
+  );
+  assert.ok(DARK_POOL_WATER.strokeMaximumGapMs <= 150);
+  assert.ok(DARK_POOL_WATER.settleSteps >= 48);
+  assert.ok(DARK_POOL_WATER.settleSteps <= 60);
+  assert.ok(
+    DARK_POOL_WATER.settleSteps * DARK_POOL_WATER.fixedStepSeconds <= 1,
+  );
+  assert.equal("mobileSimulationResolution" in DARK_POOL_WATER, false);
+});
+
+test("pointer strokes carry direction and integrate path dose without entry drops", () => {
+  const slowStroke = getDarkPoolPointerStroke(0.2, 0.4, 100, 0.21, 0.4, 200);
+  const fastStroke = getDarkPoolPointerStroke(0.2, 0.4, 100, 0.25, 0.4, 120);
+  const wholeStroke = getDarkPoolPointerStroke(
+    0.2,
+    0.4,
+    100,
+    0.204,
+    0.4,
+    120,
+  );
+  const halfStrokeA = getDarkPoolPointerStroke(
+    0.2,
+    0.4,
+    100,
+    0.202,
+    0.4,
+    110,
+  );
+  const halfStrokeB = getDarkPoolPointerStroke(
+    0.202,
+    0.4,
+    110,
+    0.204,
+    0.4,
+    120,
+  );
+
+  assert.ok(slowStroke);
+  assert.ok(fastStroke);
+  assert.ok(wholeStroke);
+  assert.ok(halfStrokeA);
+  assert.ok(halfStrokeB);
+  assert.ok(Math.abs(fastStroke.directionX - 1) < 1e-12);
+  assert.ok(Math.abs(fastStroke.directionY) < 1e-12);
+  assert.ok(fastStroke.speed > slowStroke.speed);
+  assert.ok(fastStroke.strength > slowStroke.strength);
+  assert.ok(fastStroke.strength <= DARK_POOL_WATER.strokeMaximumStrength);
+  assert.equal(wholeStroke.elapsedMs, 20);
+  assert.ok(Math.abs(wholeStroke.travel - 0.004) < 1e-12);
+  assert.ok(wholeStroke.distanceDose < 1);
+  assert.ok(
+    Math.abs(
+      wholeStroke.strength -
+        (halfStrokeA.strength + halfStrokeB.strength),
+    ) < 1e-12,
+  );
+
+  assert.equal(
+    getDarkPoolPointerStroke(0.2, 0.4, 100, 0.25, 0.4, 250),
+    null,
+  );
+  assert.equal(
+    getDarkPoolPointerStroke(0.2, 0.4, 100, 0.2001, 0.4, 120),
+    null,
   );
 });
 
@@ -250,15 +344,43 @@ test("the cinematic boot graph is lazy, one-canvas, and isolated from retired wo
   assert.match(shellSource, /from "gsap"/);
   assert.match(shellSource, /from "@gsap\/react"/);
   assert.match(shellSource, /lazy\(\(\) => import\("\.\/DarkPoolScene\.jsx"\)\)/);
+  assert.match(shellSource, /motion\.pointerEventTime = event\.timeStamp/);
+  assert.match(shellSource, /motionRef\.current\.waterResetSequence \+= 1/);
+  assert.match(
+    shellSource,
+    /window\.addEventListener\("blur", resetWaterInteraction\)/,
+  );
   assert.doesNotMatch(shellSource, /ScrollTrigger|SignalScene|\.\/App|AudioContext|\/assets\//);
 
   assert.match(sceneSource, /from "@react-three\/fiber"/);
   assert.match(sceneSource, /from "three"/);
+  assert.match(sceneSource, /GPUComputationRenderer/);
+  assert.match(sceneSource, /textureWater/);
+  assert.match(sceneSource, /getCurrentRenderTarget/);
+  assert.match(sceneSource, /gpuCompute\?\.dispose\(\)/);
+  assert.match(sceneSource, /activity\.remainingSteps/);
+  assert.match(sceneSource, /uStrokeStartUv/);
+  assert.match(sceneSource, /uStrokeEndUv/);
+  assert.match(sceneSource, /uStrokeDirection/);
+  assert.match(sceneSource, /float velocity = waterState\.g/);
+  assert.match(sceneSource, /velocity \+= directionalImpulse/);
+  assert.match(sceneSource, /height \+= velocity/);
+  assert.match(sceneSource, /compactKernel/);
+  assert.match(sceneSource, /readHeightSmooth/);
+  assert.match(sceneSource, /runtime\.waterResetSequence/);
   assert.equal(occurrences(sceneSource, /<Canvas(?:\s|>)/g), 1);
   assert.match(sceneSource, /frameloop="demand"/);
   assert.match(sceneSource, /dpr=\{\[1, 1\.4\]\}/);
   assert.match(sceneSource, /1\.0 - smoothstep\(0\.2, 0\.72, radius\)/);
   assert.match(sceneSource, /supportsDarkPoolWebGL/);
+  assert.doesNotMatch(
+    sceneSource,
+    /float ring =|uniform vec2 uPointer|localField|uDisturbance/,
+  );
+  assert.doesNotMatch(
+    sceneSource,
+    /pointerEnterStrength|cueTriggered|pressureTriggered|activity\.energy|flowDivergence|heightGradient|strokeHeightRatio|waterState\.gb/,
+  );
   assert.doesNotMatch(sceneSource, /fallback=\{<Runtime/);
   assert.doesNotMatch(sceneSource, /useState|SignalParticles|ScrollTrigger|AudioContext|\/assets\//);
   assert.doesNotMatch(styles, /animation\s*:|@keyframes/);

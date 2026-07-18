@@ -143,6 +143,7 @@
 | 2026-07-17 | Accept WO-D2A after user browser review and approve WO-D2B for the conservative capability gate with exact Evidence Index reuse; keep production cinema disabled while admission thresholds and Dark Pool remain unresolved | User approval | User, Codex |
 | 2026-07-17 | Accept WO-D2B after user browser review; record implementation at commit `2f5462c` with a clean working tree, mark Capability Preflight built, and require separate approval before any subsequent work order | User acceptance | User, Codex |
 | 2026-07-17 | Bound WO-D2C to the lazy cinematic shell and isolated Dark Pool Discovery; keep production admission unresolved and the Hub, chapters, thresholds, sound, Escape, and destination work out of scope | User instruction plus canonical dependency order | User, Codex |
+| 2026-07-18 | Accept and close WO-D2C Problem 1 after the compact directional water field passed repeated-stroke, settling, demand-rendering, automated, build, and desktop-browser checks; keep Problem 3 and the wider WO-D2C scope open | User acceptance after browser review | User, Codex |
 
 ---
 
@@ -432,6 +433,16 @@
 **Unverified:** User judgment of the rendered composition, pointer/touch response, keyboard focus response, choreography, and performance remains required. Browser success and Codex inspection do not replace the user's taste approval.
 
 **Status:** Remains `building`, pending user review at `http://127.0.0.1:5173/?preview=dark-pool`. Production admission, Hub controls, thresholds, audio, branches, dependencies, and commits remain out of scope.
+
+### 2026-07-18 — Phase 5: WO-D2C Problem 1 resolved
+
+**Accepted scope:** The user reviewed the final desktop water pass and explicitly instructed Codex to record Problem 1 as resolved. This closes only the GPU water-simulation problem, not the full Dark Pool Discovery work order.
+
+**Final behavior:** The pool uses a stable 192 by 192 damped GPU height-and-vertical-velocity field. Raycast pointer samples create compact directional swept strokes whose strength accounts for speed and distance. Bilinear height sampling removes visible grid stepping. Each accepted stroke extends a bounded 54-step activity window, about 0.9 seconds at 60 Hz, after which both buffers clear and water-driven rendering stops. Lotus cues, activation, idle animation, pointer entry, and focus restoration cannot disturb the surface.
+
+**Verification:** All 36 tests, the production build with Vite's runner config loader, and `git diff --check` passed. At 1440 by 900, slow, fast, curved, crossing, and repeated circular strokes were checked in the real browser. A 12-circle, 862-stroke stress pass did not accumulate old waves into unstable resonance; only the recent wake remained visible. Settled compute work stopped, the scene retained one canvas, and no new console error appeared. The existing non-fatal `THREE.Clock` deprecation warning remains.
+
+**Boundary:** Problem 3 remains deferred. Cursor-light reflection, Fresnel, bloom, Lotus redesign, production admission, Hub controls, routes, dependencies, branches, and commits were not approved by this closeout. Dark Pool Discovery therefore remains `building` at the work-order level.
 
 ### 2026-07-17 — Phase 4: Must vertical slice UX design complete
 

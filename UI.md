@@ -10,6 +10,14 @@ This file records the user's review of the Dark Pool preview and the decisions t
 2. The camera view is wrong. Before the Lotus is activated, the camera should view the water from a 30-degree elevation. After the Lotus is activated, the camera should move to a 90-degree top-down view.
 3. The reflected light is wrong. The cursor should act as the light source. The water should respond to that moving light with reflection that feels similar to ray-traced light.
 
+## Resolution update — 2026-07-18
+
+The numbered review above is preserved as the original problem record. Problem 1 is now resolved and accepted after browser tuning.
+
+The accepted water response is a compact directional finger wake, not a cursor-sized droplet source. It accounts for cursor movement direction, speed, and distance; uses smooth sampling to hide the simulation grid; damps and clears within about 0.9 seconds; does not accumulate into unstable resonance during repeated circular movement; and cannot be triggered by the Lotus, pointer entry, or focus restoration.
+
+Problem 3 remains open and is not part of this resolution.
+
 ## Current pass: camera correction
 
 The camera angle and the lens angle are different controls:
@@ -40,4 +48,4 @@ The old camera used a 42-degree field of view, but its position produced a camer
 
 ## Deferred work
 
-Problems 1 and 3 are not part of the camera correction. Their feasibility, recommended implementation, estimates, risks, and acceptance checks are recorded in `DARK_POOL_PROPOSAL.md`.
+Problems 1 and 3 were not part of the camera correction. Problem 1 has since been resolved. Problem 3 remains deferred; its recommended implementation, estimates, risks, and acceptance checks are recorded in `DARK_POOL_PROPOSAL.md`.

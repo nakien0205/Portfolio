@@ -11,4 +11,6 @@ _bmad
 .playwright-cli
 .uv-cache
 design-artifacts
+progress/
 LocalLow
+.cache/vite/

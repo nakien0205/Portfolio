@@ -2,6 +2,25 @@
 
 Date: 2026-07-17
 
+## Resolution update — 2026-07-18
+
+Problem 1 is resolved and accepted by the user.
+
+The final implementation uses a 192 by 192 damped GPU height field with vertical velocity. Pointer movement is raycast onto the water and applied as a compact, directional swept stroke. Stroke strength accounts for cursor speed and distance without turning each event into a separate droplet. The surface uses bilinear height sampling so the rendered result does not expose the simulation grid.
+
+Water activity is limited to 54 fixed simulation steps after the latest accepted stroke, about 0.9 seconds at 60 Hz. The buffers are then cleared and demand rendering stops. Lotus cues, activation, idle animation, pointer entry, and focus restoration do not create water disturbances.
+
+Final verification recorded for this resolution:
+
+- 36 of 36 automated tests passed.
+- The production build and `git diff --check` passed.
+- The 1440 by 900 desktop preview was checked with slow, fast, curved, crossing, and repeated circular strokes.
+- A repeated-circle stress check completed without old waves accumulating into an unstable resonance.
+- Settled water stopped GPU compute work, and the scene retained one canvas.
+- The user reviewed the final browser result and instructed Codex to close Problem 1.
+
+Problem 3 remains deferred. This resolution does not approve cursor-light, Fresnel, bloom, reflection, Lotus redesign, production admission, or wider WO-D2C work.
+
 ## Short answer
 
 Problems 1 and 3 are doable in the current React Three Fiber and Three.js application.
@@ -87,4 +106,3 @@ Useful Three.js building blocks already included in the project are `MeshPhysica
 - The reflected highlight deforms with the simulated waves.
 - The scene keeps one canvas and does not render continuously after the water settles.
 - The evidence route remains usable when cinematic rendering is unavailable or reduced motion is preferred.
-
