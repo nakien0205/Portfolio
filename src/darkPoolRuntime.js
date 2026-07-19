@@ -7,7 +7,8 @@ export const DARK_POOL_RENDERER_OPTIONS = Object.freeze({
 export const DARK_POOL_PHASE = Object.freeze({
   DORMANT: "scene-dormant",
   OPENING: "opening",
-  HUB_HANDOFF: "hub-handoff",
+  HUB_READY: "hub-ready",
+  HUB_TRANSITION_BUSY: "hub-transition-busy",
 });
 
 export const DARK_POOL_CAMERA = Object.freeze({
@@ -42,6 +43,28 @@ export const DARK_POOL_WATER = Object.freeze({
   strokeMinimumStrength: 0.0018,
   strokeMaximumStrength: 0.01,
   settleSteps: 54,
+});
+
+export const DARK_POOL_LIGHT = Object.freeze({
+  color: "#6ac6bb",
+  coreColor: "#effffb",
+  surfaceOffset: 0.26,
+  pearlRadius: 0.055,
+  haloScale: 0.3,
+  positionDamping: 18,
+  strengthDamping: 13,
+  movementEpsilon: 0.0005,
+  strengthEpsilon: 0.001,
+  range: 1.6,
+  pointIntensity: 0.34,
+  decay: 2,
+  lotusNearRadius: 0.75,
+  lotusFarRadius: 1.9,
+  fresnelF0: 0.02,
+  contactShadowRadius: 0.26,
+  contactShadowStrength: 0.18,
+  reflectionRadius: 0.22,
+  reflectionStrength: 0.14,
 });
 
 function clamp(value, minimum, maximum) {

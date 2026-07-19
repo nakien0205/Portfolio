@@ -11,10 +11,12 @@ import {
   CINEMATIC_PREVIEW_PARAMETER,
   CINEMATIC_PREVIEW_VALUE,
   resolveDevelopmentCinematicPreview,
+  resolveLotusHubPreview,
 } from "../src/cinematicPreview.js";
 import { CAPABILITY_REASON, CAPABILITY_RESULT } from "../src/capabilityPreflight.js";
 import {
   DARK_POOL_CAMERA,
+  DARK_POOL_LIGHT,
   DARK_POOL_RENDERER_OPTIONS,
   DARK_POOL_WATER,
   getDarkPoolPointerStroke,
@@ -107,7 +109,11 @@ test("the Dark Pool activation boundary is explicit and idempotent", () => {
   assert.equal(canActivateDarkPool(DARK_POOL_PHASE.DORMANT, true), true);
   assert.equal(canActivateDarkPool(DARK_POOL_PHASE.DORMANT, false), false);
   assert.equal(canActivateDarkPool(DARK_POOL_PHASE.OPENING, true), false);
-  assert.equal(canActivateDarkPool(DARK_POOL_PHASE.HUB_HANDOFF, true), false);
+  assert.equal(canActivateDarkPool(DARK_POOL_PHASE.HUB_READY, true), false);
+  assert.equal(
+    canActivateDarkPool(DARK_POOL_PHASE.HUB_TRANSITION_BUSY, true),
+    false,
+  );
 });
 
 test("the Dark Pool camera contract is 30 degrees before activation and 90 degrees after", () => {
@@ -185,6 +191,39 @@ test("the Dark Pool water budget is desktop-first, bounded, and able to settle",
     DARK_POOL_WATER.settleSteps * DARK_POOL_WATER.fixedStepSeconds <= 1,
   );
   assert.equal("mobileSimulationResolution" in DARK_POOL_WATER, false);
+});
+
+test("the Dark Pool cursor light is restrained and bounded", () => {
+  assert.equal(DARK_POOL_LIGHT.color, "#6ac6bb");
+  assert.equal(DARK_POOL_LIGHT.coreColor, "#effffb");
+  assert.ok(DARK_POOL_LIGHT.surfaceOffset > 0);
+  assert.ok(DARK_POOL_LIGHT.surfaceOffset <= 0.5);
+  assert.ok(DARK_POOL_LIGHT.pearlRadius >= 0.04);
+  assert.ok(DARK_POOL_LIGHT.pearlRadius <= 0.08);
+  assert.ok(DARK_POOL_LIGHT.haloScale > DARK_POOL_LIGHT.pearlRadius * 4);
+  assert.ok(DARK_POOL_LIGHT.haloScale <= 0.4);
+  assert.ok(DARK_POOL_LIGHT.positionDamping > 0);
+  assert.ok(DARK_POOL_LIGHT.strengthDamping > 0);
+  assert.ok(DARK_POOL_LIGHT.movementEpsilon > 0);
+  assert.ok(DARK_POOL_LIGHT.strengthEpsilon > 0);
+  assert.ok(DARK_POOL_LIGHT.range > DARK_POOL_LIGHT.surfaceOffset);
+  assert.ok(DARK_POOL_LIGHT.range <= 2);
+  assert.ok(DARK_POOL_LIGHT.pointIntensity > 0);
+  assert.ok(DARK_POOL_LIGHT.pointIntensity <= 0.5);
+  assert.equal(DARK_POOL_LIGHT.decay, 2);
+  assert.ok(DARK_POOL_LIGHT.lotusNearRadius > DARK_POOL_LIGHT.pearlRadius);
+  assert.ok(DARK_POOL_LIGHT.lotusFarRadius > DARK_POOL_LIGHT.lotusNearRadius);
+  assert.ok(DARK_POOL_LIGHT.lotusFarRadius <= 2);
+  assert.ok(DARK_POOL_LIGHT.fresnelF0 >= 0.02);
+  assert.ok(DARK_POOL_LIGHT.fresnelF0 <= 0.04);
+  assert.ok(DARK_POOL_LIGHT.contactShadowRadius > DARK_POOL_LIGHT.pearlRadius);
+  assert.ok(DARK_POOL_LIGHT.contactShadowRadius <= 0.35);
+  assert.ok(DARK_POOL_LIGHT.contactShadowStrength > 0);
+  assert.ok(DARK_POOL_LIGHT.contactShadowStrength <= 0.25);
+  assert.ok(DARK_POOL_LIGHT.reflectionRadius > DARK_POOL_LIGHT.pearlRadius);
+  assert.ok(DARK_POOL_LIGHT.reflectionRadius <= 0.3);
+  assert.ok(DARK_POOL_LIGHT.reflectionStrength > 0);
+  assert.ok(DARK_POOL_LIGHT.reflectionStrength <= 0.2);
 });
 
 test("pointer strokes carry direction and integrate path dose without entry drops", () => {
@@ -297,7 +336,12 @@ test("the WebGL probe gates Canvas without mounting an effectful Canvas fallback
 
 test("the cinematic shell remains semantic, sparse, and silent", () => {
   const markup = renderToStaticMarkup(
-    React.createElement(CinematicRoute, { onExitToEvidence() {} }),
+    React.createElement(CinematicRoute, {
+      hubPreview: resolveLotusHubPreview(
+        createPreviewWindow("?hubFixture=odd"),
+      ),
+      onExitToEvidence() {},
+    }),
   );
 
   assert.equal(occurrences(markup, /<h1(?:\s|>)/g), 1);
@@ -345,6 +389,8 @@ test("the cinematic boot graph is lazy, one-canvas, and isolated from retired wo
   assert.match(shellSource, /from "@gsap\/react"/);
   assert.match(shellSource, /lazy\(\(\) => import\("\.\/DarkPoolScene\.jsx"\)\)/);
   assert.match(shellSource, /motion\.pointerEventTime = event\.timeStamp/);
+  assert.match(shellSource, /onPointerMoveCapture=\{handlePointerMove\}/);
+  assert.match(shellSource, /onPointerEnter=\{resetTransientIntent\}/);
   assert.match(shellSource, /motionRef\.current\.waterResetSequence \+= 1/);
   assert.match(
     shellSource,
@@ -368,6 +414,45 @@ test("the cinematic boot graph is lazy, one-canvas, and isolated from retired wo
   assert.match(sceneSource, /compactKernel/);
   assert.match(sceneSource, /readHeightSmooth/);
   assert.match(sceneSource, /runtime\.waterResetSequence/);
+  assert.match(
+    sceneSource,
+    /pointerInputEnabled = motion\.phase === DARK_POOL_PHASE\.DORMANT/,
+  );
+  assert.match(
+    sceneSource,
+    /targetResponse = pointerInputEnabled \? motion\.pointerActive : 0/,
+  );
+  assert.match(sceneSource, /uCursorLightPosition/);
+  assert.match(sceneSource, /uCursorSurfacePosition/);
+  assert.match(sceneSource, /uCursorLightStrength/);
+  assert.match(sceneSource, /vWorldPosition/);
+  assert.match(sceneSource, /vWorldNormal/);
+  assert.match(sceneSource, /waterFresnel/);
+  assert.match(sceneSource, /contactShadow/);
+  assert.match(sceneSource, /reflectionRay/);
+  assert.match(sceneSource, /reflectionClosestOffset/);
+  assert.match(sceneSource, /reflectionMask/);
+  assert.match(sceneSource, /cursorLight\.targetPosition\.copy\(pearlIntersection\)/);
+  assert.match(sceneSource, /cursorLight\.targetSurfacePosition\.set/);
+  assert.match(
+    sceneSource,
+    /targetSurfacePosition\.set\(\s*pearlIntersection\.x,[\s\S]+pearlIntersection\.z/,
+  );
+  assert.match(sceneSource, /raycastState\.pearlPlane/);
+  assert.match(sceneSource, /runtime\.lightProximity/);
+  assert.match(sceneSource, /cursorLight\.hasSurfaceTarget = false/);
+  assert.match(
+    sceneSource,
+    /pointerActive && cursorLight\.hasSurfaceTarget \? 1 : 0/,
+  );
+  assert.match(
+    sceneSource,
+    /strength \* DARK_POOL_LIGHT\.pointIntensity/,
+  );
+  assert.match(sceneSource, /createPearlHaloTexture/);
+  assert.ok(occurrences(sceneSource, /depthTest=\{false\}/g) >= 2);
+  assert.ok(occurrences(sceneSource, /fog=\{false\}/g) >= 2);
+  assert.match(sceneSource, /<WaterSurface[\s\S]+<CursorPearl/);
   assert.equal(occurrences(sceneSource, /<Canvas(?:\s|>)/g), 1);
   assert.match(sceneSource, /frameloop="demand"/);
   assert.match(sceneSource, /dpr=\{\[1, 1\.4\]\}/);
@@ -382,6 +467,13 @@ test("the cinematic boot graph is lazy, one-canvas, and isolated from retired wo
     /pointerEnterStrength|cueTriggered|pressureTriggered|activity\.energy|flowDivergence|heightGradient|strokeHeightRatio|waterState\.gb/,
   );
   assert.doesNotMatch(sceneSource, /fallback=\{<Runtime/);
+  assert.doesNotMatch(sceneSource, /function LocalLight/);
+  assert.doesNotMatch(sceneSource, /distributionGgx|geometrySmith/);
+  assert.doesNotMatch(
+    sceneSource,
+    /Reflector|EffectComposer|UnrealBloomPass|@react-three\/postprocessing/,
+  );
   assert.doesNotMatch(sceneSource, /useState|SignalParticles|ScrollTrigger|AudioContext|\/assets\//);
+  assert.match(styles, /data-cinematic-phase="scene-dormant"[\s\S]+cursor:\s*none/);
   assert.doesNotMatch(styles, /animation\s*:|@keyframes/);
 });

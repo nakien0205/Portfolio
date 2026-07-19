@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { GPUComputationRenderer } from "three/addons/misc/GPUComputationRenderer.js";
 import {
   DARK_POOL_CAMERA,
+  DARK_POOL_LIGHT,
   DARK_POOL_PHASE,
   DARK_POOL_RENDERER_OPTIONS,
   DARK_POOL_WATER,
@@ -12,6 +13,7 @@ import {
   getDarkPoolCameraPosition,
   supportsDarkPoolWebGL,
 } from "../darkPoolRuntime.js";
+import LotusSystem from "./LotusSystem.jsx";
 
 const clamp = THREE.MathUtils.clamp;
 const damp = THREE.MathUtils.damp;
@@ -19,25 +21,6 @@ const smoothstep = THREE.MathUtils.smoothstep;
 const INITIAL_CAMERA_POSITION = getDarkPoolCameraPosition(
   DARK_POOL_CAMERA.dormantElevationDegrees,
 );
-
-const LOTUS_SHELL = Object.freeze([
-  ...Array.from({ length: 5 }, (_, index) => ({
-    id: `outer-${index}`,
-    angle: (index / 5) * Math.PI * 2,
-    scale: 1,
-    openAngle: 1.12,
-    delay: index * 0.035,
-    color: "#82b9ad",
-  })),
-  ...Array.from({ length: 5 }, (_, index) => ({
-    id: `inner-${index}`,
-    angle: ((index + 0.5) / 5) * Math.PI * 2,
-    scale: 0.76,
-    openAngle: 0.82,
-    delay: 0.12 + index * 0.028,
-    color: "#b7d5cc",
-  })),
-]);
 
 const waterComputeShader = `
   uniform vec2 uStrokeStartUv;
@@ -150,7 +133,8 @@ const waterVertexShader = `
   uniform float uNormalScale;
   varying vec2 vUv;
   varying float vHeight;
-  varying vec3 vWaterNormal;
+  varying vec3 vWorldPosition;
+  varying vec3 vWorldNormal;
 
   float readHeightSmooth(vec2 sampleUv) {
     vec2 textureSize = 1.0 / uTexelSize;
@@ -203,7 +187,7 @@ const waterVertexShader = `
     float up = readHeightSmooth(uv + vec2(0.0, uTexelSize.y));
 
     vHeight = height;
-    vWaterNormal = normalize(
+    vec3 waterNormal = normalize(
       vec3(
         (left - right) * uNormalScale,
         (down - up) * uNormalScale,
@@ -213,6 +197,9 @@ const waterVertexShader = `
 
     vec3 displaced = position;
     displaced.z += height * uDisplacementScale;
+    vec4 worldPosition = modelMatrix * vec4(displaced, 1.0);
+    vWorldPosition = worldPosition.xyz;
+    vWorldNormal = normalize(mat3(modelMatrix) * waterNormal);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(displaced, 1.0);
   }
 `;
@@ -220,20 +207,32 @@ const waterVertexShader = `
 const waterFragmentShader = `
   uniform float uCue;
   uniform float uIntent;
+  uniform vec3 uCursorLightColor;
+  uniform vec3 uCursorLightPosition;
+  uniform vec3 uCursorSurfacePosition;
+  uniform float uCursorLightStrength;
   varying vec2 vUv;
   varying float vHeight;
-  varying vec3 vWaterNormal;
+  varying vec3 vWorldPosition;
+  varying vec3 vWorldNormal;
+
+  float waterFresnel(float normalDotView) {
+    float reflectanceAtNormalIncidence =
+      ${DARK_POOL_LIGHT.fresnelF0.toFixed(6)};
+    return reflectanceAtNormalIncidence +
+      (1.0 - reflectanceAtNormalIncidence) *
+      pow(clamp(1.0 - normalDotView, 0.0, 1.0), 5.0);
+  }
 
   void main() {
     vec2 centered = vUv - 0.5;
     float centerField = exp(-34.0 * dot(centered, centered));
     float radius = length(centered);
-    vec3 normal = normalize(vWaterNormal);
-    vec3 lightDirection = normalize(vec3(-0.24, 0.35, 0.91));
-    vec3 sheenDirection = normalize(vec3(0.28, -0.18, 0.94));
-    float directional = max(dot(normal, lightDirection), 0.0);
-    float slope = clamp(length(normal.xy), 0.0, 1.0);
-    float sheen = pow(max(dot(normal, sheenDirection), 0.0), 18.0);
+    vec3 normal = normalize(vWorldNormal);
+    vec3 viewDirection = normalize(cameraPosition - vWorldPosition);
+    vec3 keyDirection = normalize(vec3(-0.24, 0.91, 0.35));
+    float keyLight = max(dot(normal, keyDirection), 0.0);
+    float slope = clamp(length(normal.xz), 0.0, 1.0);
 
     vec3 pelagic = vec3(0.008, 0.043, 0.052);
     vec3 deepWater = vec3(0.027, 0.125, 0.137);
@@ -241,9 +240,62 @@ const waterFragmentShader = `
     float waveSignal = clamp(abs(vHeight) * 30.0 + slope * 0.8, 0.0, 1.0);
     float depthMix = clamp(0.34 + vHeight * 1.5, 0.24, 0.46);
     vec3 color = mix(pelagic, deepWater, depthMix);
-    color *= 0.68 + directional * 0.38;
-    color += sonar * (waveSignal * 0.24 + sheen * 0.04);
+    color *= 0.7 + keyLight * 0.28;
+    color += sonar * waveSignal * 0.24;
     color += sonar * centerField * (uCue * 0.09 + uIntent * 0.1);
+
+    float normalDotView = max(dot(normal, viewDirection), 0.0);
+    float contactDistance = length(
+      vWorldPosition.xz - uCursorSurfacePosition.xz
+    );
+    float contactShadow = 1.0 - smoothstep(
+      ${(
+        DARK_POOL_LIGHT.contactShadowRadius * 0.24
+      ).toFixed(6)},
+      ${DARK_POOL_LIGHT.contactShadowRadius.toFixed(6)},
+      contactDistance
+    );
+    color *= 1.0 -
+      contactShadow *
+      uCursorLightStrength *
+      ${DARK_POOL_LIGHT.contactShadowStrength.toFixed(6)};
+
+    vec3 reflectionRay = normalize(reflect(-viewDirection, normal));
+    vec3 pearlOffset = uCursorLightPosition - vWorldPosition;
+    float reflectionForward = dot(pearlOffset, reflectionRay);
+    vec3 reflectionClosestOffset =
+      pearlOffset - reflectionRay * max(reflectionForward, 0.0);
+    float reflectionDistance = length(reflectionClosestOffset);
+    float reflectionCore = 1.0 - smoothstep(
+      ${(
+        DARK_POOL_LIGHT.pearlRadius * 0.4
+      ).toFixed(6)},
+      ${(
+        DARK_POOL_LIGHT.pearlRadius * 1.55
+      ).toFixed(6)},
+      reflectionDistance
+    );
+    float reflectionHalo = 1.0 - smoothstep(
+      ${DARK_POOL_LIGHT.pearlRadius.toFixed(6)},
+      ${DARK_POOL_LIGHT.reflectionRadius.toFixed(6)},
+      reflectionDistance
+    );
+    float reflectionMask =
+      step(0.0, reflectionForward) *
+      (reflectionCore * 0.42 + reflectionHalo * 0.58);
+    float reflectionVisibility = 0.44 + waterFresnel(normalDotView) * 2.2;
+    color +=
+      uCursorLightColor *
+      reflectionMask *
+      reflectionVisibility *
+      uCursorLightStrength *
+      ${DARK_POOL_LIGHT.reflectionStrength.toFixed(6)};
+
+    float grazingFresnel = pow(clamp(1.0 - normalDotView, 0.0, 1.0), 5.0);
+    color +=
+      mix(deepWater, sonar, 0.28) *
+      grazingFresnel *
+      (0.025 + waveSignal * 0.035);
 
     float vignette = 1.0 - smoothstep(0.2, 0.72, radius);
     color *= 0.56 + vignette * 0.44;
@@ -251,52 +303,31 @@ const waterFragmentShader = `
   }
 `;
 
-function createPetalGeometry() {
-  const lengthSegments = 18;
-  const widthSegments = 6;
-  const positions = [];
-  const indices = [];
-  const uvs = [];
+function createPearlHaloTexture() {
+  const canvas = globalThis.document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 64;
+  const context = canvas.getContext("2d");
+  const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gradient.addColorStop(0, "rgba(239, 255, 251, 0.92)");
+  gradient.addColorStop(0.18, "rgba(174, 236, 225, 0.46)");
+  gradient.addColorStop(0.48, "rgba(106, 198, 187, 0.16)");
+  gradient.addColorStop(1, "rgba(106, 198, 187, 0)");
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, 64, 64);
 
-  for (let row = 0; row <= lengthSegments; row += 1) {
-    const v = row / lengthSegments;
-    const width = Math.pow(Math.sin(Math.PI * v), 0.72) * 0.62;
-    const length = v * 1.72;
-    const tipCurl = v * v * 0.18;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.generateMipmaps = false;
+  return texture;
+}
 
-    for (let column = 0; column <= widthSegments; column += 1) {
-      const u = (column / widthSegments) * 2 - 1;
-      const rib = 1 - u * u;
-      positions.push(
-        u * width,
-        length,
-        rib * Math.sin(Math.PI * v) * 0.18 + tipCurl,
-      );
-      uvs.push(column / widthSegments, v);
-    }
-  }
-
-  const stride = widthSegments + 1;
-  for (let row = 0; row < lengthSegments; row += 1) {
-    for (let column = 0; column < widthSegments; column += 1) {
-      const a = row * stride + column;
-      const b = a + 1;
-      const c = a + stride;
-      const d = c + 1;
-      indices.push(a, c, b, b, c, d);
-    }
-  }
-
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute(
-    "position",
-    new THREE.Float32BufferAttribute(positions, 3),
-  );
-  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  geometry.computeBoundingSphere();
-  return geometry;
+function dampVector3(current, target, smoothing, delta) {
+  current.x = damp(current.x, target.x, smoothing, delta);
+  current.y = damp(current.y, target.y, smoothing, delta);
+  current.z = damp(current.z, target.z, smoothing, delta);
 }
 
 function createRuntimeState() {
@@ -310,6 +341,7 @@ function createRuntimeState() {
     pointerEventTime: 0,
     waterResetSequence: 0,
     response: 0,
+    lightProximity: 0,
     intent: 0,
     cue: 0,
     recognition: 0,
@@ -318,6 +350,28 @@ function createRuntimeState() {
     cameraTopDown: 0,
     open: 0,
     settle: 0,
+  };
+}
+
+function createCursorLightState() {
+  const restingPosition = new THREE.Vector3(
+    0,
+    DARK_POOL_WATER.surfaceY + DARK_POOL_LIGHT.surfaceOffset,
+    0,
+  );
+  const restingSurfacePosition = new THREE.Vector3(
+    0,
+    DARK_POOL_WATER.surfaceY,
+    0,
+  );
+
+  return {
+    currentPosition: restingPosition.clone(),
+    targetPosition: restingPosition,
+    currentSurfacePosition: restingSurfacePosition.clone(),
+    targetSurfacePosition: restingSurfacePosition,
+    strength: 0,
+    hasSurfaceTarget: false,
   };
 }
 
@@ -356,12 +410,12 @@ function RuntimeController({ motionRef, runtimeRef }) {
     const motion = motionRef.current;
     const runtime = runtimeRef.current;
     const targetIntent = Math.max(motion.hover, motion.focus);
-    const targetResponse = motion.pointerActive;
+    const pointerInputEnabled = motion.phase === DARK_POOL_PHASE.DORMANT;
+    const targetResponse = pointerInputEnabled ? motion.pointerActive : 0;
 
     runtime.pointerTargetX = motion.pointerX;
     runtime.pointerTargetY = motion.pointerY;
-    runtime.pointerInputActive =
-      motion.phase === DARK_POOL_PHASE.DORMANT ? targetResponse : 0;
+    runtime.pointerInputActive = targetResponse;
     runtime.pointerEventSequence = motion.pointerEventSequence;
     runtime.pointerEventTime = motion.pointerEventTime;
     runtime.waterResetSequence = motion.waterResetSequence;
@@ -409,7 +463,7 @@ function RuntimeController({ motionRef, runtimeRef }) {
   return null;
 }
 
-function WaterSurface({ runtimeRef, onRuntimeFailure }) {
+function WaterSurface({ cursorLightRef, runtimeRef, onRuntimeFailure }) {
   const materialRef = useRef(null);
   const computeRef = useRef(null);
   const activityRef = useRef({
@@ -440,6 +494,7 @@ function WaterSurface({ runtimeRef, onRuntimeFailure }) {
   const raycastState = useMemo(
     () => ({
       intersection: new THREE.Vector3(),
+      pearlIntersection: new THREE.Vector3(),
       pointerNdc: new THREE.Vector2(),
       pointerUv: new THREE.Vector2(),
       raycaster: new THREE.Raycaster(),
@@ -448,6 +503,10 @@ function WaterSurface({ runtimeRef, onRuntimeFailure }) {
       waterPlane: new THREE.Plane(
         new THREE.Vector3(0, 1, 0),
         -DARK_POOL_WATER.surfaceY,
+      ),
+      pearlPlane: new THREE.Plane(
+        new THREE.Vector3(0, 1, 0),
+        -(DARK_POOL_WATER.surfaceY + DARK_POOL_LIGHT.surfaceOffset),
       ),
     }),
     [],
@@ -465,8 +524,18 @@ function WaterSurface({ runtimeRef, onRuntimeFailure }) {
       uNormalScale: { value: 48 },
       uCue: { value: 0 },
       uIntent: { value: 0 },
+      uCursorLightColor: {
+        value: new THREE.Color(DARK_POOL_LIGHT.color),
+      },
+      uCursorLightPosition: {
+        value: cursorLightRef.current.currentPosition,
+      },
+      uCursorSurfacePosition: {
+        value: cursorLightRef.current.currentSurfacePosition,
+      },
+      uCursorLightStrength: { value: 0 },
     }),
-    [fallbackTexture],
+    [cursorLightRef, fallbackTexture],
   );
 
   useEffect(() => () => fallbackTexture.dispose(), [fallbackTexture]);
@@ -558,7 +627,9 @@ function WaterSurface({ runtimeRef, onRuntimeFailure }) {
   }, [gl, invalidate, onRuntimeFailure, uniforms]);
 
   useFrame((_, rawDelta) => {
+    const delta = Math.min(rawDelta, 0.05);
     const runtime = runtimeRef.current;
+    const cursorLight = cursorLightRef.current;
     const materialUniforms = materialRef.current?.uniforms;
     if (materialUniforms) {
       materialUniforms.uCue.value = runtime.cue;
@@ -571,31 +642,6 @@ function WaterSurface({ runtimeRef, onRuntimeFailure }) {
     }
 
     const activity = activityRef.current;
-    const shouldResetWater =
-      runtime.waterResetSequence !== activity.lastResetSequence;
-    if (shouldResetWater) {
-      activity.lastResetSequence = runtime.waterResetSequence;
-      activity.lastPointerSequence = runtime.pointerEventSequence;
-      activity.hasPointerSample = false;
-      activity.previousPointerTime = 0;
-      activity.remainingSteps = 0;
-      activity.accumulator = 0;
-      compute.uniforms.uStrokeStrength.value = 0;
-      compute.uniforms.uReset.value = 1;
-      compute.gpuCompute.compute();
-      compute.gpuCompute.compute();
-      compute.uniforms.uReset.value = 0;
-
-      const resetTexture = compute.gpuCompute.getCurrentRenderTarget(
-        compute.waterVariable,
-      ).texture;
-      uniforms.uWaterState.value = resetTexture;
-      if (materialUniforms) {
-        materialUniforms.uWaterState.value = resetTexture;
-      }
-      return;
-    }
-
     let stroke = null;
     const pointerActive = runtime.pointerInputActive > 0.5;
     const hasNewPointerEvent =
@@ -613,8 +659,12 @@ function WaterSurface({ runtimeRef, onRuntimeFailure }) {
         raycastState.waterPlane,
         raycastState.intersection,
       );
+      const pearlIntersection = raycastState.raycaster.ray.intersectPlane(
+        raycastState.pearlPlane,
+        raycastState.pearlIntersection,
+      );
 
-      if (intersection) {
+      if (intersection && pearlIntersection) {
         raycastState.pointerUv.set(
           0.5 + intersection.x / DARK_POOL_WATER.surfaceSize,
           0.5 - intersection.z / DARK_POOL_WATER.surfaceSize,
@@ -625,6 +675,14 @@ function WaterSurface({ runtimeRef, onRuntimeFailure }) {
           raycastState.pointerUv.y >= 0 &&
           raycastState.pointerUv.y <= 1;
         if (pointerInsideWater) {
+          cursorLight.targetPosition.copy(pearlIntersection);
+          cursorLight.targetSurfacePosition.set(
+            pearlIntersection.x,
+            DARK_POOL_WATER.surfaceY,
+            pearlIntersection.z,
+          );
+          cursorLight.hasSurfaceTarget = true;
+
           const elapsedMs =
             runtime.pointerEventTime - activity.previousPointerTime;
           const canCreateStroke =
@@ -653,15 +711,124 @@ function WaterSurface({ runtimeRef, onRuntimeFailure }) {
           activity.hasPointerSample = true;
         } else {
           activity.hasPointerSample = false;
+          cursorLight.hasSurfaceTarget = false;
         }
       } else {
         activity.hasPointerSample = false;
+        cursorLight.hasSurfaceTarget = false;
       }
     } else {
       if (!pointerActive) {
         activity.hasPointerSample = false;
         activity.lastPointerSequence = runtime.pointerEventSequence;
+        cursorLight.hasSurfaceTarget = false;
       }
+    }
+
+    const targetLightStrength =
+      pointerActive && cursorLight.hasSurfaceTarget ? 1 : 0;
+    dampVector3(
+      cursorLight.currentPosition,
+      cursorLight.targetPosition,
+      DARK_POOL_LIGHT.positionDamping,
+      delta,
+    );
+    dampVector3(
+      cursorLight.currentSurfacePosition,
+      cursorLight.targetSurfacePosition,
+      DARK_POOL_LIGHT.positionDamping,
+      delta,
+    );
+    cursorLight.strength = damp(
+      cursorLight.strength,
+      targetLightStrength,
+      DARK_POOL_LIGHT.strengthDamping,
+      delta,
+    );
+    const lotusDistance = Math.hypot(
+      cursorLight.currentPosition.x,
+      cursorLight.currentPosition.z,
+    );
+    runtime.lightProximity =
+      cursorLight.strength *
+      (1 -
+        smoothstep(
+          lotusDistance,
+          DARK_POOL_LIGHT.lotusNearRadius,
+          DARK_POOL_LIGHT.lotusFarRadius,
+        ));
+
+    const movementEpsilonSquared = DARK_POOL_LIGHT.movementEpsilon ** 2;
+    if (
+      cursorLight.currentPosition.distanceToSquared(
+        cursorLight.targetPosition,
+      ) <= movementEpsilonSquared
+    ) {
+      cursorLight.currentPosition.copy(cursorLight.targetPosition);
+    }
+    if (
+      cursorLight.currentSurfacePosition.distanceToSquared(
+        cursorLight.targetSurfacePosition,
+      ) <= movementEpsilonSquared
+    ) {
+      cursorLight.currentSurfacePosition.copy(
+        cursorLight.targetSurfacePosition,
+      );
+    }
+    if (
+      Math.abs(cursorLight.strength - targetLightStrength) <=
+      DARK_POOL_LIGHT.strengthEpsilon
+    ) {
+      cursorLight.strength = targetLightStrength;
+    }
+
+    uniforms.uCursorLightStrength.value = cursorLight.strength;
+    if (materialUniforms) {
+      materialUniforms.uCursorLightPosition.value.copy(
+        cursorLight.currentPosition,
+      );
+      materialUniforms.uCursorSurfacePosition.value.copy(
+        cursorLight.currentSurfacePosition,
+      );
+      materialUniforms.uCursorLightStrength.value = cursorLight.strength;
+    }
+
+    const lightStillMoving =
+      cursorLight.currentPosition.distanceToSquared(
+        cursorLight.targetPosition,
+      ) > movementEpsilonSquared ||
+      cursorLight.currentSurfacePosition.distanceToSquared(
+        cursorLight.targetSurfacePosition,
+      ) > movementEpsilonSquared ||
+      Math.abs(cursorLight.strength - targetLightStrength) >
+        DARK_POOL_LIGHT.strengthEpsilon;
+    if (lightStillMoving) {
+      invalidate();
+    }
+
+    const shouldResetWater =
+      runtime.waterResetSequence !== activity.lastResetSequence;
+    if (shouldResetWater) {
+      activity.lastResetSequence = runtime.waterResetSequence;
+      activity.lastPointerSequence = runtime.pointerEventSequence;
+      activity.hasPointerSample = false;
+      activity.previousPointerTime = 0;
+      activity.remainingSteps = 0;
+      activity.accumulator = 0;
+      compute.uniforms.uStrokeStrength.value = 0;
+      compute.uniforms.uReset.value = 1;
+      compute.gpuCompute.compute();
+      compute.gpuCompute.compute();
+      compute.uniforms.uReset.value = 0;
+
+      const resetTexture = compute.gpuCompute.getCurrentRenderTarget(
+        compute.waterVariable,
+      ).texture;
+      uniforms.uWaterState.value = resetTexture;
+      if (materialUniforms) {
+        materialUniforms.uWaterState.value = resetTexture;
+      }
+      return;
     }
 
     const hasStroke = stroke !== null;
@@ -766,193 +933,7 @@ function WaterSurface({ runtimeRef, onRuntimeFailure }) {
   );
 }
 
-function LotusForm({ runtimeRef, onActivate, onHoverChange }) {
-  const groupRef = useRef(null);
-  const coreRef = useRef(null);
-  const hitRef = useRef(null);
-  const petalRefs = useRef([]);
-  const petalMaterialRefs = useRef([]);
-  const edgeMaterialRefs = useRef([]);
-  const petalGeometry = useMemo(() => createPetalGeometry(), []);
-
-  useEffect(() => () => petalGeometry.dispose(), [petalGeometry]);
-
-  useFrame((_, rawDelta) => {
-    if (!groupRef.current) {
-      return;
-    }
-
-    const delta = Math.min(rawDelta, 0.05);
-    const runtime = runtimeRef.current;
-    const prominence = clamp(
-      runtime.cue * 0.38 +
-        runtime.response * 0.4 +
-        runtime.intent * 0.74 +
-        runtime.recognition * 0.42,
-      0,
-      1,
-    );
-
-    groupRef.current.position.y = damp(
-      groupRef.current.position.y,
-      -0.64 + runtime.rise * 0.64 + runtime.intent * 0.06,
-      7,
-      delta,
-    );
-    groupRef.current.rotation.y = damp(
-      groupRef.current.rotation.y,
-      runtime.pointerX * 0.08 * (1 - runtime.open * 0.65),
-      5,
-      delta,
-    );
-    groupRef.current.rotation.x = damp(
-      groupRef.current.rotation.x,
-      -0.08 + runtime.pointerY * 0.025,
-      5,
-      delta,
-    );
-    groupRef.current.scale.setScalar(
-      damp(
-        groupRef.current.scale.x,
-        0.88 + runtime.rise * 0.12 + runtime.intent * 0.025,
-        7,
-        delta,
-      ),
-    );
-
-    LOTUS_SHELL.forEach((config, index) => {
-      const petal = petalRefs.current[index];
-      const material = petalMaterialRefs.current[index];
-      const edgeMaterial = edgeMaterialRefs.current[index];
-      if (!petal || !material || !edgeMaterial) {
-        return;
-      }
-
-      const localOpen = smoothstep(
-        runtime.open,
-        config.delay,
-        Math.min(1, config.delay + 0.72),
-      );
-      const targetRotation = 0.08 + config.openAngle * localOpen;
-      const targetScale = config.scale * (1 + prominence * 0.018);
-
-      petal.rotation.x = damp(petal.rotation.x, targetRotation, 8, delta);
-      petal.position.y = damp(
-        petal.position.y,
-        (config.scale < 1 ? 0.04 : 0) + localOpen * 0.025,
-        8,
-        delta,
-      );
-      petal.scale.setScalar(
-        damp(petal.scale.x, targetScale, 8, delta),
-      );
-
-      material.opacity = 0.2 + prominence * 0.34 + runtime.open * 0.24;
-      material.emissiveIntensity =
-        0.06 + prominence * 0.72 + runtime.settle * 0.16;
-      material.roughness = 0.6 - prominence * 0.16;
-      edgeMaterial.opacity =
-        0.04 + runtime.intent * 0.78 + runtime.cue * 0.16 + runtime.open * 0.12;
-    });
-
-    if (coreRef.current) {
-      coreRef.current.material.opacity =
-        0.08 + prominence * 0.24 + runtime.open * 0.48;
-      coreRef.current.material.emissiveIntensity =
-        0.18 + prominence * 1.1 + runtime.open * 0.72;
-      coreRef.current.scale.setScalar(0.38 + runtime.open * 0.24);
-    }
-
-    if (hitRef.current) {
-      hitRef.current.visible = runtime.open < 0.92;
-    }
-  });
-
-  return (
-    <group ref={groupRef} position={[0, -0.64, 0]} scale={0.88}>
-      {LOTUS_SHELL.map((config, index) => (
-        <group key={config.id} rotation={[0, config.angle, 0]}>
-          <mesh
-            ref={(node) => {
-              petalRefs.current[index] = node;
-            }}
-            rotation={[0.08, 0, 0]}
-            scale={config.scale}
-          >
-            <primitive object={petalGeometry} attach="geometry" />
-            <meshStandardMaterial
-              ref={(node) => {
-                petalMaterialRefs.current[index] = node;
-              }}
-              color={config.color}
-              emissive="#6ac6bb"
-              emissiveIntensity={0.06}
-              transparent
-              opacity={0.2}
-              roughness={0.6}
-              metalness={0.04}
-              side={THREE.DoubleSide}
-              depthWrite={false}
-            />
-            <lineSegments>
-              <edgesGeometry args={[petalGeometry, 28]} />
-              <lineBasicMaterial
-                ref={(node) => {
-                  edgeMaterialRefs.current[index] = node;
-                }}
-                color="#e8efe9"
-                transparent
-                opacity={0.04}
-                depthWrite={false}
-              />
-            </lineSegments>
-          </mesh>
-        </group>
-      ))}
-
-      <mesh ref={coreRef} position={[0, 0.18, 0]} scale={0.38}>
-        <sphereGeometry args={[0.44, 24, 16]} />
-        <meshStandardMaterial
-          color="#b8d8cf"
-          emissive="#6ac6bb"
-          emissiveIntensity={0.18}
-          transparent
-          opacity={0.08}
-          roughness={0.52}
-          depthWrite={false}
-        />
-      </mesh>
-
-      <mesh
-        ref={hitRef}
-        position={[0, 0.72, 0]}
-        scale={[1.05, 1.4, 1.05]}
-        onPointerOver={(event) => {
-          event.stopPropagation();
-          onHoverChange(true);
-        }}
-        onPointerOut={(event) => {
-          event.stopPropagation();
-          onHoverChange(false);
-        }}
-        onClick={(event) => {
-          event.stopPropagation();
-          onActivate();
-        }}
-      >
-        <sphereGeometry args={[0.9, 16, 12]} />
-        <meshBasicMaterial
-          transparent
-          opacity={0}
-          depthWrite={false}
-          colorWrite={false}
-        />
-      </mesh>
-    </group>
-  );
-}
-
-function CameraRig({ runtimeRef }) {
+function CameraRig({ hubDistanceScale = 1, runtimeRef }) {
   const camera = useThree((state) => state.camera);
   const fog = useThree((state) => state.scene.fog);
 
@@ -965,10 +946,16 @@ function CameraRig({ runtimeRef }) {
       runtime.cameraTopDown,
     );
     const elevationRadians = THREE.MathUtils.degToRad(elevationDegrees);
-    const orbitDistance = getDarkPoolCameraDistance(
-      camera.aspect,
-      runtime.cameraTopDown,
-    );
+    const orbitDistance =
+      getDarkPoolCameraDistance(
+        camera.aspect,
+        runtime.cameraTopDown,
+      ) *
+      THREE.MathUtils.lerp(
+        1,
+        hubDistanceScale,
+        runtime.cameraTopDown,
+      );
     const distanceScale =
       orbitDistance / DARK_POOL_CAMERA.orbitDistance;
     const horizontalRadius =
@@ -1015,40 +1002,111 @@ function CameraRig({ runtimeRef }) {
   return null;
 }
 
-function LocalLight({ runtimeRef }) {
+function CursorPearl({ cursorLightRef }) {
+  const groupRef = useRef(null);
+  const coreMaterialRef = useRef(null);
+  const haloMaterialRef = useRef(null);
   const lightRef = useRef(null);
+  const haloTexture = useMemo(() => createPearlHaloTexture(), []);
+
+  useEffect(() => () => haloTexture.dispose(), [haloTexture]);
 
   useFrame(() => {
-    if (!lightRef.current) {
+    if (!groupRef.current) {
       return;
     }
 
-    const runtime = runtimeRef.current;
-    lightRef.current.position.x = runtime.pointerX * 2.4;
-    lightRef.current.position.z = runtime.pointerY * -1.5 + 1.4;
-    lightRef.current.intensity =
-      0.45 + runtime.response * 1.1 + runtime.intent * 0.75 + runtime.cue * 0.36;
+    const cursorLight = cursorLightRef.current;
+    const strength = cursorLight.strength;
+    groupRef.current.position.copy(cursorLight.currentPosition);
+    groupRef.current.visible = strength > DARK_POOL_LIGHT.strengthEpsilon;
+    groupRef.current.scale.setScalar(0.9 + strength * 0.1);
+
+    if (coreMaterialRef.current) {
+      coreMaterialRef.current.opacity = strength;
+    }
+    if (haloMaterialRef.current) {
+      haloMaterialRef.current.opacity = strength * 0.62;
+    }
+    if (lightRef.current) {
+      lightRef.current.intensity =
+        strength * DARK_POOL_LIGHT.pointIntensity;
+    }
   });
 
   return (
-    <pointLight
-      ref={lightRef}
-      color="#6ac6bb"
-      position={[0, 1.8, 1.4]}
-      intensity={0.45}
-      distance={7}
-      decay={2}
-    />
+    <group
+      ref={groupRef}
+      visible={false}
+      position={[
+        0,
+        DARK_POOL_WATER.surfaceY + DARK_POOL_LIGHT.surfaceOffset,
+        0,
+      ]}
+    >
+      <sprite
+        renderOrder={2}
+        scale={[
+          DARK_POOL_LIGHT.haloScale,
+          DARK_POOL_LIGHT.haloScale,
+          1,
+        ]}
+      >
+        <spriteMaterial
+          ref={haloMaterialRef}
+          map={haloTexture}
+          color={DARK_POOL_LIGHT.coreColor}
+          transparent
+          opacity={0}
+          blending={THREE.AdditiveBlending}
+          depthTest={false}
+          depthWrite={false}
+          fog={false}
+          toneMapped={false}
+        />
+      </sprite>
+      <mesh renderOrder={3}>
+        <sphereGeometry
+          args={[DARK_POOL_LIGHT.pearlRadius, 24, 16]}
+        />
+        <meshBasicMaterial
+          ref={coreMaterialRef}
+          color={DARK_POOL_LIGHT.coreColor}
+          transparent
+          opacity={0}
+          depthTest={false}
+          depthWrite={false}
+          fog={false}
+          toneMapped={false}
+        />
+      </mesh>
+      <pointLight
+        ref={lightRef}
+        color={DARK_POOL_LIGHT.color}
+        intensity={0}
+        distance={DARK_POOL_LIGHT.range}
+        decay={DARK_POOL_LIGHT.decay}
+      />
+    </group>
   );
 }
 
 function DarkPoolWorld({
+  hubInteractionRef,
+  hubLayout,
   motionRef,
   onActivate,
+  onDestinationActivate,
   onHoverChange,
   onRuntimeFailure,
+  retrievedIds,
+  selectedId,
 }) {
   const runtimeRef = useRef(createRuntimeState());
+  const cursorLightRef = useRef(null);
+  if (cursorLightRef.current === null) {
+    cursorLightRef.current = createCursorLightState();
+  }
 
   return (
     <>
@@ -1068,14 +1126,24 @@ function DarkPoolWorld({
         position={[-2.5, 4.5, 3.5]}
       />
       <RuntimeController motionRef={motionRef} runtimeRef={runtimeRef} />
-      <CameraRig runtimeRef={runtimeRef} />
-      <LocalLight runtimeRef={runtimeRef} />
+      <CameraRig
+        hubDistanceScale={hubLayout?.cameraFit.distanceScale}
+        runtimeRef={runtimeRef}
+      />
       <WaterSurface
+        cursorLightRef={cursorLightRef}
         runtimeRef={runtimeRef}
         onRuntimeFailure={onRuntimeFailure}
       />
-      <LotusForm
+      <CursorPearl cursorLightRef={cursorLightRef} />
+      <LotusSystem
+        interactionRef={hubInteractionRef}
+        layout={hubLayout}
+        onDestinationActivate={onDestinationActivate}
+        phase={motionRef.current.phase}
+        retrievedIds={retrievedIds}
         runtimeRef={runtimeRef}
+        selectedId={selectedId}
         onActivate={onActivate}
         onHoverChange={onHoverChange}
       />
@@ -1097,12 +1165,17 @@ function RuntimeUnavailable({ onRuntimeFailure }) {
 }
 
 export default function DarkPoolScene({
+  hubInteractionRef,
+  hubLayout,
   invalidateRef,
   motionRef,
   onActivate,
+  onDestinationActivate,
   onHoverChange,
   onReady,
   onRuntimeFailure,
+  retrievedIds,
+  selectedId,
 }) {
   const webglAvailable = useMemo(
     () => supportsDarkPoolWebGL(globalThis.document),
@@ -1133,10 +1206,15 @@ export default function DarkPoolScene({
         onRuntimeFailure={onRuntimeFailure}
       />
       <DarkPoolWorld
+        hubInteractionRef={hubInteractionRef}
+        hubLayout={hubLayout}
         motionRef={motionRef}
         onActivate={onActivate}
+        onDestinationActivate={onDestinationActivate}
         onHoverChange={onHoverChange}
         onRuntimeFailure={onRuntimeFailure}
+        retrievedIds={retrievedIds}
+        selectedId={selectedId}
       />
     </Canvas>
   );

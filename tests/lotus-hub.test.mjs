@@ -1,0 +1,826 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test, { after } from "node:test";
+
+import reactPlugin from "@vitejs/plugin-react";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createServer } from "vite";
+
+import { DARK_POOL_PHASE } from "../src/darkPoolRuntime.js";
+import {
+  LOTUS_CHAPTER_REFS,
+  LOTUS_DESTINATIONS,
+} from "../src/data/lotusDestinations.js";
+import {
+  LOTUS_DESTINATION_FAILURE,
+  LOTUS_DESTINATION_ISSUE,
+  LOTUS_HUB_ARROW_KEYS,
+  LOTUS_HUB_LAYOUT,
+  LOTUS_HUB_PETAL_LABEL,
+  LOTUS_HUB_RETRIEVAL_ANNOUNCEMENT,
+  createLotusDestinationModel,
+  createLotusHubLayout,
+  createLotusHubReturnResult,
+  createLotusHubSelectionSnapshot,
+  createLotusHubSpatialNeighbors,
+  getLotusHubPetalLabel,
+  getLotusHubSpatialNeighbor,
+  normalizeLotusHubRetrievedIds,
+  selectLotusDestination,
+} from "../src/lotusHubRuntime.js";
+import {
+  LOTUS_HUB_FIXTURE,
+  resolveLotusHubPreview,
+} from "../src/lotusHubPreview.js";
+
+const vite = await createServer({
+  appType: "custom",
+  configFile: false,
+  plugins: [reactPlugin()],
+  server: { middlewareMode: true, hmr: false, ws: false },
+});
+
+const { default: LotusHubControls } = await vite.ssrLoadModule(
+  "/src/components/LotusHubControls.jsx",
+);
+const {
+  default: CinematicRoute,
+  canActivateLotusHubDestination,
+} = await vite.ssrLoadModule("/src/components/CinematicRoute.jsx");
+
+after(async () => {
+  await vite.close();
+});
+
+function previewWindow(fixtureKey = null) {
+  return {
+    location: {
+      search:
+        fixtureKey === null ? "" : `?hubFixture=${fixtureKey}`,
+    },
+  };
+}
+
+function modelForFixture(fixtureKey) {
+  const fixture = resolveLotusHubPreview(previewWindow(fixtureKey));
+  assert.ok(fixture);
+  return {
+    fixture,
+    model: createLotusDestinationModel(
+      fixture.destinations,
+      fixture.approvedChapterRefs,
+    ),
+  };
+}
+
+function occurrences(source, pattern) {
+  return [...source.matchAll(pattern)].length;
+}
+
+function approximatelyEqual(left, right, tolerance = 1e-10) {
+  return Math.abs(left - right) <= tolerance;
+}
+
+const noop = () => {};
+
+test("production destinations fail closed until a separate mapping is approved", () => {
+  assert.deepEqual(LOTUS_DESTINATIONS, []);
+  assert.deepEqual(LOTUS_CHAPTER_REFS, []);
+  assert.equal(Object.isFrozen(LOTUS_DESTINATIONS), true);
+  assert.equal(Object.isFrozen(LOTUS_CHAPTER_REFS), true);
+
+  const productionModel = createLotusDestinationModel(
+    LOTUS_DESTINATIONS,
+    LOTUS_CHAPTER_REFS,
+  );
+  assert.equal(productionModel.ok, false);
+  assert.equal(
+    productionModel.reason,
+    LOTUS_DESTINATION_FAILURE.EMPTY_COLLECTION,
+  );
+  assert.deepEqual(productionModel.destinations, []);
+});
+
+test("destination validation admits only available approved internal references", () => {
+  const model = createLotusDestinationModel(
+    [
+      {
+        id: "destination-alpha",
+        chapterRef: "chapter-alpha",
+        available: true,
+        title: "must not cross the Hub boundary",
+        preview: "must not cross the Hub boundary",
+        rank: 1,
+      },
+      {
+        available: false,
+        id: "withheld-destination",
+        chapterRef: "withheld-chapter",
+      },
+    ],
+    new Set(["chapter-alpha"]),
+  );
+
+  assert.equal(model.ok, true);
+  assert.deepEqual(model.destinations, [
+    { id: "destination-alpha", chapterRef: "chapter-alpha" },
+  ]);
+  assert.deepEqual(Object.keys(model.destinations[0]), [
+    "id",
+    "chapterRef",
+  ]);
+  assert.equal(Object.isFrozen(model), true);
+  assert.equal(Object.isFrozen(model.destinations), true);
+  assert.equal(Object.isFrozen(model.destinations[0]), true);
+  assert.equal(
+    selectLotusDestination(model, "destination-alpha"),
+    model.destinations[0],
+  );
+  assert.equal(selectLotusDestination(model, "missing"), null);
+
+  const invalidCollection = createLotusDestinationModel(null, []);
+  assert.equal(invalidCollection.ok, false);
+  assert.equal(
+    invalidCollection.reason,
+    LOTUS_DESTINATION_FAILURE.INVALID_COLLECTION,
+  );
+
+  const invalidAvailability = createLotusDestinationModel(
+    [{ id: "a", chapterRef: "chapter-a", available: "true" }],
+    ["chapter-a"],
+  );
+  assert.equal(invalidAvailability.ok, false);
+  assert.equal(
+    invalidAvailability.issues[0].code,
+    LOTUS_DESTINATION_ISSUE.AVAILABILITY,
+  );
+
+  const duplicate = createLotusDestinationModel(
+    [
+      { id: "a", chapterRef: "chapter-a", available: true },
+      { id: "a", chapterRef: "chapter-a", available: true },
+    ],
+    ["chapter-a"],
+  );
+  assert.equal(duplicate.ok, false);
+  assert.equal(
+    duplicate.issues.some(
+      (issue) => issue.code === LOTUS_DESTINATION_ISSUE.DUPLICATE_ID,
+    ),
+    true,
+  );
+
+  for (const chapterRef of [
+    "#public-fragment",
+    "/public-route",
+    "https://example.com/chapter",
+  ]) {
+    const publicLocation = createLotusDestinationModel(
+      [{ id: "a", chapterRef, available: true }],
+      [chapterRef],
+    );
+    assert.equal(publicLocation.ok, false);
+    assert.equal(
+      publicLocation.issues[0].code,
+      LOTUS_DESTINATION_ISSUE.CHAPTER_REF,
+    );
+  }
+
+  const unstableId = createLotusDestinationModel(
+    [{ id: " a ", chapterRef: "chapter-a", available: true }],
+    ["chapter-a"],
+  );
+  assert.equal(unstableId.ok, false);
+  assert.equal(unstableId.issues[0].code, LOTUS_DESTINATION_ISSUE.ID);
+});
+
+test("development fixtures are allow-listed, immutable, and visibly non-production", () => {
+  const expectedCounts = new Map([
+    [LOTUS_HUB_FIXTURE.ODD, 5],
+    [LOTUS_HUB_FIXTURE.EVEN, 6],
+    [LOTUS_HUB_FIXTURE.RETRIEVED, 5],
+  ]);
+
+  assert.equal(
+    resolveLotusHubPreview(previewWindow()).key,
+    LOTUS_HUB_FIXTURE.ODD,
+  );
+
+  for (const [fixtureKey, expectedCount] of expectedCounts) {
+    const { fixture, model } = modelForFixture(fixtureKey);
+    assert.equal(model.ok, true);
+    assert.equal(model.destinations.length, expectedCount);
+    assert.equal(fixture.marker, `Development fixture · ${fixtureKey}`);
+    assert.equal(Object.isFrozen(fixture), true);
+    assert.equal(Object.isFrozen(fixture.destinations), true);
+    assert.equal(Object.isFrozen(fixture.approvedChapterRefs), true);
+  }
+
+  const retrieved = resolveLotusHubPreview(
+    previewWindow(LOTUS_HUB_FIXTURE.RETRIEVED),
+  );
+  assert.deepEqual(retrieved.retrievedIds, [
+    "preview-retrieved-b",
+    "preview-retrieved-e",
+  ]);
+
+  const invalid = modelForFixture(LOTUS_HUB_FIXTURE.INVALID);
+  assert.equal(invalid.model.ok, false);
+  assert.equal(
+    invalid.model.reason,
+    LOTUS_DESTINATION_FAILURE.INVALID_DESTINATION,
+  );
+  assert.equal(
+    resolveLotusHubPreview(previewWindow("not-allow-listed")),
+    null,
+  );
+  assert.equal(
+    resolveLotusHubPreview({
+      get location() {
+        throw new Error("blocked location access");
+      },
+    }),
+    null,
+  );
+});
+
+test("odd and even layouts are camera-aligned, equal-angle, and clearance-safe", () => {
+  for (const fixtureKey of [
+    LOTUS_HUB_FIXTURE.ODD,
+    LOTUS_HUB_FIXTURE.EVEN,
+  ]) {
+    const { model } = modelForFixture(fixtureKey);
+    const layout = createLotusHubLayout(model.destinations);
+    const repeatedLayout = createLotusHubLayout(model.destinations);
+
+    assert.ok(layout);
+    assert.deepEqual(layout, repeatedLayout);
+    assert.equal(layout.petalCount, model.destinations.length);
+    assert.equal(Object.isFrozen(layout), true);
+    assert.equal(Object.isFrozen(layout.petals), true);
+    assert.equal(Object.isFrozen(layout.cameraFit), true);
+    assert.ok(layout.cameraFit.distanceScale > 1);
+    const topAxisDistances = layout.petals
+      .map((petal) =>
+        Math.abs(
+          Math.atan2(
+            Math.sin(petal.angleRadians - Math.PI),
+            Math.cos(petal.angleRadians - Math.PI),
+          ),
+        ),
+      )
+      .sort((left, right) => left - right);
+    assert.equal(
+      approximatelyEqual(
+        topAxisDistances[0],
+        layout.angularStepRadians / 2,
+      ),
+      true,
+    );
+    assert.equal(
+      approximatelyEqual(
+        topAxisDistances[1],
+        layout.angularStepRadians / 2,
+      ),
+      true,
+    );
+
+    layout.petals.forEach((petal, index) => {
+      assert.equal(petal.id, model.destinations[index].id);
+      assert.equal(petal.scale, layout.petalScale);
+      assert.equal(Object.isFrozen(petal), true);
+      assert.equal(Object.isFrozen(petal.closed), true);
+      assert.equal(Object.isFrozen(petal.open), true);
+      assert.equal(Object.isFrozen(petal.closed.position), true);
+      assert.equal(Object.isFrozen(petal.open.position), true);
+
+      if (index > 0) {
+        assert.equal(
+          approximatelyEqual(
+            petal.angleRadians - layout.petals[index - 1].angleRadians,
+            layout.angularStepRadians,
+          ),
+          true,
+        );
+      }
+    });
+
+    const sectorHalfAngle = Math.min(
+      layout.angularStepRadians / 2,
+      Math.PI / 2 - Number.EPSILON * 4,
+    );
+    for (
+      let sample = 1;
+      sample < LOTUS_HUB_LAYOUT.clearanceSamples;
+      sample += 1
+    ) {
+      const progress = sample / LOTUS_HUB_LAYOUT.clearanceSamples;
+      const halfWidth =
+        Math.pow(Math.sin(Math.PI * progress), 0.72) *
+        LOTUS_HUB_LAYOUT.petalHalfWidth *
+        layout.petalScale;
+      const projectedDistance =
+        progress *
+        LOTUS_HUB_LAYOUT.petalLength *
+        Math.sin(LOTUS_HUB_LAYOUT.openPetalRotationRadians) *
+        layout.petalScale;
+      const availableHalfWidth =
+        (layout.centerRadius + projectedDistance) *
+        Math.tan(sectorHalfAngle);
+
+      assert.ok(
+        availableHalfWidth + 1e-10 >=
+          halfWidth * LOTUS_HUB_LAYOUT.petalClearance,
+      );
+    }
+  }
+
+  assert.equal(createLotusHubLayout([]), null);
+  assert.equal(createLotusHubLayout([{ id: "a" }, { id: "a" }]), null);
+});
+
+test("spatial neighbors are deterministic and wrap at every radial boundary", () => {
+  for (const fixtureKey of [
+    LOTUS_HUB_FIXTURE.ODD,
+    LOTUS_HUB_FIXTURE.EVEN,
+  ]) {
+    const { model } = modelForFixture(fixtureKey);
+    const layout = createLotusHubLayout(model.destinations);
+    const neighbors = createLotusHubSpatialNeighbors(layout);
+    const repeatedNeighbors = createLotusHubSpatialNeighbors(layout);
+    const points = layout.petals.map((petal) => ({
+      id: petal.id,
+      x: Math.sin(petal.angleRadians),
+      y: -Math.cos(petal.angleRadians),
+    }));
+
+    assert.deepEqual(neighbors, repeatedNeighbors);
+    assert.equal(Object.isFrozen(neighbors), true);
+    for (const point of points) {
+      for (const key of LOTUS_HUB_ARROW_KEYS) {
+        const neighborId = getLotusHubSpatialNeighbor(
+          neighbors,
+          point.id,
+          key,
+        );
+        assert.ok(points.some((candidate) => candidate.id === neighborId));
+        assert.notEqual(neighborId, point.id);
+      }
+    }
+
+    const top = points.reduce((best, point) =>
+      point.y > best.y ? point : best,
+    );
+    const bottom = points.reduce((best, point) =>
+      point.y < best.y ? point : best,
+    );
+    const right = points.reduce((best, point) =>
+      point.x > best.x ? point : best,
+    );
+    const left = points.reduce((best, point) =>
+      point.x < best.x ? point : best,
+    );
+    const pointById = new Map(points.map((point) => [point.id, point]));
+
+    assert.equal(
+      approximatelyEqual(
+        pointById.get(neighbors[top.id].ArrowUp).y,
+        bottom.y,
+      ),
+      true,
+    );
+    assert.equal(
+      approximatelyEqual(
+        pointById.get(neighbors[bottom.id].ArrowDown).y,
+        top.y,
+      ),
+      true,
+    );
+    assert.equal(
+      approximatelyEqual(
+        pointById.get(neighbors[right.id].ArrowRight).x,
+        left.x,
+      ),
+      true,
+    );
+    assert.equal(
+      approximatelyEqual(
+        pointById.get(neighbors[left.id].ArrowLeft).x,
+        right.x,
+      ),
+      true,
+    );
+    assert.equal(
+      getLotusHubSpatialNeighbor(neighbors, top.id, "Enter"),
+      null,
+    );
+  }
+
+  const onePetalLayout = createLotusHubLayout([{ id: "only" }]);
+  const onePetalNeighbors = createLotusHubSpatialNeighbors(onePetalLayout);
+  for (const key of LOTUS_HUB_ARROW_KEYS) {
+    assert.equal(onePetalNeighbors.only[key], "only");
+  }
+  assert.equal(createLotusHubSpatialNeighbors(null), null);
+});
+
+test("selection, retrieval, revisit, and new-visit state stay exact and immutable", () => {
+  const { model } = modelForFixture(LOTUS_HUB_FIXTURE.ODD);
+  const destinationId = model.destinations[1].id;
+  const chapterRef = model.destinations[1].chapterRef;
+  const firstVisit = new Set();
+
+  const firstSnapshot = createLotusHubSelectionSnapshot(
+    model,
+    destinationId,
+    firstVisit,
+  );
+  assert.deepEqual(firstSnapshot, {
+    destinationId,
+    chapterRef,
+    revisit: false,
+  });
+  assert.equal(Object.isFrozen(firstSnapshot), true);
+
+  const firstReturn = createLotusHubReturnResult(
+    model,
+    firstVisit,
+    destinationId,
+  );
+  assert.deepEqual(firstReturn.retrievedIds, [destinationId]);
+  assert.equal(firstReturn.revisited, false);
+  assert.equal(
+    firstReturn.announcement,
+    LOTUS_HUB_RETRIEVAL_ANNOUNCEMENT.RETRIEVED,
+  );
+  assert.equal(Object.isFrozen(firstReturn), true);
+  assert.equal(Object.isFrozen(firstReturn.retrievedIds), true);
+
+  const retrievedIds = new Set(firstReturn.retrievedIds);
+  const revisitSnapshot = createLotusHubSelectionSnapshot(
+    model,
+    destinationId,
+    retrievedIds,
+  );
+  assert.equal(revisitSnapshot.revisit, true);
+  const revisitReturn = createLotusHubReturnResult(
+    model,
+    retrievedIds,
+    destinationId,
+  );
+  assert.equal(revisitReturn.revisited, true);
+  assert.equal(
+    revisitReturn.announcement,
+    LOTUS_HUB_RETRIEVAL_ANNOUNCEMENT.REVISITED,
+  );
+
+  assert.equal(
+    getLotusHubPetalLabel(destinationId, new Set(), null),
+    LOTUS_HUB_PETAL_LABEL.AVAILABLE,
+  );
+  assert.equal(
+    getLotusHubPetalLabel(destinationId, retrievedIds, null),
+    LOTUS_HUB_PETAL_LABEL.RETRIEVED,
+  );
+  assert.equal(
+    getLotusHubPetalLabel(destinationId, retrievedIds, destinationId),
+    LOTUS_HUB_PETAL_LABEL.OPENING,
+  );
+
+  assert.deepEqual(
+    normalizeLotusHubRetrievedIds(
+      model,
+      new Set(["invalid", model.destinations[3].id, destinationId]),
+    ),
+    [destinationId, model.destinations[3].id],
+  );
+  assert.equal(
+    createLotusHubSelectionSnapshot(model, "missing", retrievedIds),
+    null,
+  );
+  assert.equal(
+    createLotusHubReturnResult(model, retrievedIds, "missing"),
+    null,
+  );
+
+  const secondVisit = new Set(normalizeLotusHubRetrievedIds(model));
+  assert.equal(secondVisit.size, 0);
+});
+
+test("destination activation has one pure ready-state lock", () => {
+  assert.equal(
+    canActivateLotusHubDestination(DARK_POOL_PHASE.HUB_READY, null),
+    true,
+  );
+  assert.equal(
+    canActivateLotusHubDestination(DARK_POOL_PHASE.HUB_READY, {}),
+    false,
+  );
+  for (const phase of [
+    DARK_POOL_PHASE.DORMANT,
+    DARK_POOL_PHASE.OPENING,
+    DARK_POOL_PHASE.HUB_TRANSITION_BUSY,
+  ]) {
+    assert.equal(canActivateLotusHubDestination(phase, null), false);
+  }
+});
+
+test("the semantic composite has one native roving control per destination", () => {
+  const { model } = modelForFixture(LOTUS_HUB_FIXTURE.EVEN);
+  const layout = createLotusHubLayout(model.destinations);
+  const neighbors = createLotusHubSpatialNeighbors(layout);
+  const rememberedFocusId = model.destinations[2].id;
+  const retrievedId = model.destinations[4].id;
+  const readyMarkup = renderToStaticMarkup(
+    React.createElement(LotusHubControls, {
+      destinations: model.destinations,
+      focusRestoreSequence: 0,
+      neighbors,
+      onActivate: noop,
+      onFocusChange: noop,
+      onPressChange: noop,
+      onRovingFocusChange: noop,
+      phase: DARK_POOL_PHASE.HUB_READY,
+      rememberedFocusId,
+      retrievedIds: new Set([retrievedId]),
+      selectedId: null,
+    }),
+  );
+
+  assert.equal(occurrences(readyMarkup, /<ul(?:\s|>)/g), 1);
+  assert.equal(occurrences(readyMarkup, /<button(?:\s|>)/g), 6);
+  assert.equal(
+    occurrences(readyMarkup, /data-lotus-petal-id=/g),
+    model.destinations.length,
+  );
+  assert.match(readyMarkup, /aria-label="Lotus destinations"/);
+  assert.equal(occurrences(readyMarkup, /tabindex="0"/g), 1);
+  assert.equal(occurrences(readyMarkup, /tabindex="-1"/g), 5);
+  assert.equal(
+    occurrences(
+      readyMarkup,
+      /aria-label="Lotus petal, available"/g,
+    ),
+    5,
+  );
+  assert.equal(
+    occurrences(
+      readyMarkup,
+      /aria-label="Lotus petal, retrieved"/g,
+    ),
+    1,
+  );
+  assert.doesNotMatch(readyMarkup, /aria-disabled=|disabled=""/);
+  for (const destination of model.destinations) {
+    assert.doesNotMatch(readyMarkup, new RegExp(destination.chapterRef));
+  }
+
+  const selectedId = model.destinations[1].id;
+  const busyMarkup = renderToStaticMarkup(
+    React.createElement(LotusHubControls, {
+      destinations: model.destinations,
+      focusRestoreSequence: 0,
+      neighbors,
+      onActivate: noop,
+      onFocusChange: noop,
+      onPressChange: noop,
+      onRovingFocusChange: noop,
+      phase: DARK_POOL_PHASE.HUB_TRANSITION_BUSY,
+      rememberedFocusId: selectedId,
+      retrievedIds: new Set([selectedId]),
+      selectedId,
+    }),
+  );
+
+  assert.match(busyMarkup, /aria-busy="true"/);
+  assert.equal(occurrences(busyMarkup, /aria-disabled="true"/g), 6);
+  assert.equal(occurrences(busyMarkup, /tabindex="0"/g), 0);
+  assert.equal(occurrences(busyMarkup, /tabindex="-1"/g), 6);
+  assert.equal(
+    occurrences(
+      busyMarkup,
+      /aria-label="Lotus petal, opening"/g,
+    ),
+    1,
+  );
+});
+
+test("the route fails closed and keeps a single dormant semantic entry", () => {
+  const productionMarkup = renderToStaticMarkup(
+    React.createElement(CinematicRoute, {
+      onExitToEvidence: noop,
+      onRouteFailure: noop,
+    }),
+  );
+  assert.equal(productionMarkup, "");
+
+  const fixture = resolveLotusHubPreview(
+    previewWindow(LOTUS_HUB_FIXTURE.ODD),
+  );
+  const previewMarkup = renderToStaticMarkup(
+    React.createElement(CinematicRoute, {
+      hubPreview: fixture,
+      onExitToEvidence: noop,
+      onRouteFailure: noop,
+    }),
+  );
+  assert.equal(occurrences(previewMarkup, /<h1(?:\s|>)/g), 1);
+  assert.equal(occurrences(previewMarkup, /<a(?:\s|>)/g), 1);
+  assert.equal(occurrences(previewMarkup, /<button(?:\s|>)/g), 1);
+  assert.equal(occurrences(previewMarkup, /<canvas(?:\s|>)/g), 0);
+  assert.match(previewMarkup, /aria-label="Open the lotus"/);
+  assert.match(previewMarkup, /Development fixture · odd/);
+});
+
+test("source ownership preserves one canvas, one ID mapping, and the exclusions", async () => {
+  const [
+    mainSource,
+    destinationSource,
+    previewSource,
+    routeSource,
+    controlsSource,
+    lotusSource,
+    sceneSource,
+    stylesSource,
+    packageSource,
+  ] = await Promise.all([
+    readFile(new URL("../src/main.jsx", import.meta.url), "utf8"),
+    readFile(
+      new URL("../src/data/lotusDestinations.js", import.meta.url),
+      "utf8",
+    ),
+    readFile(new URL("../src/lotusHubPreview.js", import.meta.url), "utf8"),
+    readFile(
+      new URL("../src/components/CinematicRoute.jsx", import.meta.url),
+      "utf8",
+    ),
+    readFile(
+      new URL("../src/components/LotusHubControls.jsx", import.meta.url),
+      "utf8",
+    ),
+    readFile(
+      new URL("../src/components/LotusSystem.jsx", import.meta.url),
+      "utf8",
+    ),
+    readFile(
+      new URL("../src/components/DarkPoolScene.jsx", import.meta.url),
+      "utf8",
+    ),
+    readFile(new URL("../src/cinematic.css", import.meta.url), "utf8"),
+    readFile(new URL("../package.json", import.meta.url), "utf8"),
+  ]);
+
+  assert.match(mainSource, /import\.meta\.env\.DEV/);
+  assert.match(
+    mainSource,
+    /await import\(\s*"\.\/cinematicPreview\.js"/,
+  );
+  assert.doesNotMatch(mainSource, /^import .+lotusHubPreview/m);
+  assert.doesNotMatch(destinationSource, /evidence|record|project/i);
+  assert.match(previewSource, /Development fixture ·/);
+
+  assert.match(
+    routeSource,
+    /destinations=\{hubRuntime\.model\.destinations\}/,
+  );
+  assert.match(routeSource, /hubLayout=\{hubRuntime\.layout\}/);
+  assert.match(routeSource, /onActivate=\{activateLotusDestination\}/);
+  assert.match(
+    routeSource,
+    /onDestinationActivate=\{activateLotusDestination\}/,
+  );
+  assert.match(routeSource, /new Set\(/);
+  assert.match(routeSource, /completeReturn: completeLotusReturn/);
+  assert.match(
+    routeSource,
+    /focusHubOnReady: event\.detail === 0/,
+  );
+  assert.match(routeSource, /focusHubOnReadyRef\.current/);
+  assert.match(
+    routeSource,
+    /resetTransientIntent\(\);\s*motion\.focus = 0;/,
+  );
+  assert.match(
+    routeSource,
+    /const handlePointerLeave = useCallback\(\(\) => \{\s*resetWaterInteraction\(\);/,
+  );
+  assert.match(
+    routeSource,
+    /canActivateLotusHubDestination\(\s*motion\.phase,\s*selectionSnapshotRef\.current/,
+  );
+
+  assert.match(controlsSource, /<ul/);
+  assert.match(controlsSource, /aria-label="Lotus destinations"/);
+  assert.match(controlsSource, /destinations\.map/);
+  assert.match(controlsSource, /data-lotus-petal-id=\{destinationId\}/);
+  assert.match(controlsSource, /event\.key === "Enter"/);
+  assert.match(controlsSource, /event\.key === " "/);
+  assert.match(controlsSource, /focusRestoreSequence <= 0/);
+
+  assert.match(lotusSource, /layout\.petals\.map/);
+  assert.match(lotusSource, /ORIGINAL_CLOSED_LOTUS_SHELL/);
+  assert.match(lotusSource, /name="lotus-original-closed-shell"/);
+  assert.match(
+    lotusSource,
+    /name=\{`lotus-closed-petal:\$\{config\.id\}`\}/,
+  );
+  assert.match(lotusSource, /name=\{`lotus-petal:\$\{config\.id\}`\}/);
+  assert.match(
+    lotusSource,
+    /interactive = phase === DARK_POOL_PHASE\.HUB_READY/,
+  );
+  assert.match(
+    lotusSource,
+    /openingInteractive = phase === DARK_POOL_PHASE\.DORMANT/,
+  );
+  assert.match(
+    lotusSource,
+    /raycast=\{interactive \? PETAL_RAYCAST : NO_RAYCAST\}/,
+  );
+  assert.match(lotusSource, /name="lotus-center"/);
+  assert.match(lotusSource, /raycast=\{NO_RAYCAST\}/);
+  assert.match(lotusSource, /centerWarmth = 0/);
+  assert.doesNotMatch(lotusSource, /useState|setState/);
+  assert.doesNotMatch(lotusSource, /petalCount\s*===/);
+
+  const destinationStart = lotusSource.indexOf("layout.petals.map");
+  const destinationEnd = lotusSource.indexOf(
+    'name="lotus-center"',
+    destinationStart,
+  );
+  assert.ok(destinationStart >= 0 && destinationEnd > destinationStart);
+  const destinationPetalSource = lotusSource.slice(
+    destinationStart,
+    destinationEnd,
+  );
+  assert.equal(
+    occurrences(destinationPetalSource, /<lineSegments(?:\s|>)/g),
+    3,
+  );
+  assert.equal(
+    occurrences(destinationPetalSource, /raycast=\{NO_RAYCAST\}/g),
+    3,
+  );
+
+  const openingHitStart = lotusSource.indexOf(
+    'name="lotus-opening-hit-area"',
+  );
+  const openingHitEnd = lotusSource.indexOf("</mesh>", openingHitStart);
+  assert.ok(openingHitStart >= 0 && openingHitEnd > openingHitStart);
+  const openingHitSource = lotusSource.slice(
+    openingHitStart,
+    openingHitEnd,
+  );
+  assert.match(
+    openingHitSource,
+    /raycast=\{openingInteractive \? PETAL_RAYCAST : NO_RAYCAST\}/,
+  );
+  assert.match(openingHitSource, /if \(!openingInteractive/);
+
+  const centerStart = lotusSource.indexOf('name="lotus-center"');
+  const centerEnd = lotusSource.indexOf("</mesh>", centerStart);
+  assert.ok(centerStart >= 0 && centerEnd > centerStart);
+  const centerSource = lotusSource.slice(centerStart, centerEnd);
+  assert.doesNotMatch(
+    centerSource,
+    /onPointer|onClick|onFocus|tabIndex|aria-label/,
+  );
+
+  assert.equal(occurrences(sceneSource, /<Canvas(?:\s|>)/g), 1);
+  assert.equal(occurrences(lotusSource, /<Canvas(?:\s|>)/g), 0);
+  assert.match(sceneSource, /frameloop="demand"/);
+  assert.match(sceneSource, /dpr=\{\[1, 1\.4\]\}/);
+  assert.match(sceneSource, /<LotusSystem/);
+  assert.doesNotMatch(
+    stylesSource,
+    /nth-child|petal-count|data-petal-count/,
+  );
+
+  const combinedRuntimeSource = [
+    routeSource,
+    controlsSource,
+    lotusSource,
+    sceneSource,
+  ].join("\n");
+  assert.doesNotMatch(
+    combinedRuntimeSource,
+    /localStorage|sessionStorage|indexedDB|document\.cookie/,
+  );
+  assert.doesNotMatch(
+    combinedRuntimeSource,
+    /ScrollTrigger|AudioContext|postprocessing|EffectComposer|UnrealBloomPass/,
+  );
+  assert.doesNotMatch(
+    combinedRuntimeSource,
+    /recommended|breadcrumb|minimap|tooltip|chapter route/i,
+  );
+  assert.doesNotMatch(
+    combinedRuntimeSource,
+    /onWheel|addEventListener\("wheel"|event\.key\s*===\s*"Escape"|Sound on|Muted/,
+  );
+
+  const packageJson = JSON.parse(packageSource);
+  assert.equal("@react-three/postprocessing" in packageJson.dependencies, false);
+  assert.equal("howler" in packageJson.dependencies, false);
+});

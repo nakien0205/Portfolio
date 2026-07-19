@@ -1,7 +1,28 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import { DARK_POOL_PHASE } from "../darkPoolRuntime.js";
+import {
+  createLotusDestinationModel,
+  createLotusHubLayout,
+  createLotusHubReturnResult,
+  createLotusHubSelectionSnapshot,
+  createLotusHubSpatialNeighbors,
+  normalizeLotusHubRetrievedIds,
+} from "../lotusHubRuntime.js";
+import {
+  LOTUS_CHAPTER_REFS,
+  LOTUS_DESTINATIONS,
+} from "../data/lotusDestinations.js";
+import LotusHubControls from "./LotusHubControls.jsx";
 import "../cinematic.css";
 
 const DarkPoolScene = lazy(() => import("./DarkPoolScene.jsx"));
@@ -31,8 +52,26 @@ export function createDarkPoolMotionState() {
   };
 }
 
-export function canActivateDarkPool(phase, sceneReady) {
-  return phase === DARK_POOL_PHASE.DORMANT && sceneReady === true;
+export function canActivateDarkPool(
+  phase,
+  sceneReady,
+  hubAvailable = true,
+) {
+  return (
+    phase === DARK_POOL_PHASE.DORMANT &&
+    sceneReady === true &&
+    hubAvailable === true
+  );
+}
+
+export function canActivateLotusHubDestination(
+  phase,
+  activeSelectionSnapshot,
+) {
+  return (
+    phase === DARK_POOL_PHASE.HUB_READY &&
+    activeSelectionSnapshot === null
+  );
 }
 
 function isPlainNavigation(event) {
@@ -47,6 +86,9 @@ function isPlainNavigation(event) {
 }
 
 export default function CinematicRoute({
+  hubControllerRef = null,
+  hubPreview = null,
+  onDestinationHandoff = () => {},
   onExitToEvidence = () => {},
   onRouteFailure = () => {},
 }) {
@@ -57,9 +99,52 @@ export default function CinematicRoute({
   const motionRef = useRef(createDarkPoolMotionState());
   const cueTimelineRef = useRef(null);
   const openingTimelineRef = useRef(null);
+  const selectionCommitRef = useRef(null);
+  const selectionSnapshotRef = useRef(null);
+  const focusHubOnReadyRef = useRef(false);
+  const hubInteractionRef = useRef({
+    focusedId: null,
+    hoveredId: null,
+    pressedId: null,
+  });
+  const publicationFailureReportedRef = useRef(false);
   const mountedRef = useRef(false);
+  const hubRuntime = useMemo(() => {
+    const model = createLotusDestinationModel(
+      hubPreview?.destinations ?? LOTUS_DESTINATIONS,
+      hubPreview?.approvedChapterRefs ?? LOTUS_CHAPTER_REFS,
+    );
+    const layout = model.ok
+      ? createLotusHubLayout(model.destinations)
+      : null;
+
+    return Object.freeze({
+      model,
+      layout,
+      neighbors: layout
+        ? createLotusHubSpatialNeighbors(layout)
+        : null,
+    });
+  }, [hubPreview]);
   const [phase, setPhase] = useState(DARK_POOL_PHASE.DORMANT);
   const [sceneReady, setSceneReady] = useState(false);
+  const [selectedId, setSelectedId] = useState(null);
+  const [rememberedFocusId, setRememberedFocusId] = useState(
+    () => hubRuntime.model.destinations[0]?.id ?? null,
+  );
+  const [retrievedIds, setRetrievedIds] = useState(
+    () =>
+      new Set(
+        normalizeLotusHubRetrievedIds(
+          hubRuntime.model,
+          hubPreview?.retrievedIds,
+        ),
+      ),
+  );
+  const retrievedIdsRef = useRef(retrievedIds);
+  const [retrievalAnnouncement, setRetrievalAnnouncement] =
+    useState("");
+  const [focusRestoreSequence, setFocusRestoreSequence] = useState(0);
 
   const wakeScene = useCallback(() => {
     invalidateRef.current?.();
@@ -76,6 +161,8 @@ export default function CinematicRoute({
 
   const resetWaterInteraction = useCallback(() => {
     resetTransientIntent();
+    hubInteractionRef.current.hoveredId = null;
+    hubInteractionRef.current.pressedId = null;
     motionRef.current.waterResetSequence += 1;
     wakeScene();
   }, [resetTransientIntent, wakeScene]);
@@ -96,8 +183,26 @@ export default function CinematicRoute({
     };
   }, []);
 
+  useEffect(() => {
+    if (
+      hubRuntime.model.ok ||
+      publicationFailureReportedRef.current
+    ) {
+      return;
+    }
+
+    publicationFailureReportedRef.current = true;
+    onRouteFailure(
+      new Error(`Lotus Hub publication blocked: ${hubRuntime.model.reason}.`),
+    );
+  }, [hubRuntime.model.ok, hubRuntime.model.reason, onRouteFailure]);
+
   const { contextSafe } = useGSAP(
     () => {
+      if (!hubRuntime.model.ok) {
+        return undefined;
+      }
+
       const motion = motionRef.current;
       const cueTimeline = gsap.timeline({
         delay: 2.8,
@@ -140,103 +245,249 @@ export default function CinematicRoute({
         window.removeEventListener("blur", resetWaterInteraction);
         cueTimelineRef.current?.kill();
         openingTimelineRef.current?.kill();
+        selectionCommitRef.current?.kill();
         cueTimelineRef.current = null;
         openingTimelineRef.current = null;
+        selectionCommitRef.current = null;
+        selectionSnapshotRef.current = null;
+        focusHubOnReadyRef.current = false;
       };
     },
-    { scope: rootRef },
+    { scope: hubRuntime.model.ok ? rootRef : undefined },
   );
 
-  const activateLotus = contextSafe(() => {
-    const motion = motionRef.current;
+  const activateLotus = contextSafe(
+    ({ focusHubOnReady = false } = {}) => {
+      const motion = motionRef.current;
 
-    if (!canActivateDarkPool(motion.phase, sceneReady)) {
+      if (
+        !canActivateDarkPool(
+          motion.phase,
+          sceneReady,
+          hubRuntime.model.ok,
+        )
+      ) {
+        return false;
+      }
+
+      resetTransientIntent();
+      motion.focus = 0;
+      hubInteractionRef.current.hoveredId = null;
+      hubInteractionRef.current.pressedId = null;
+      focusHubOnReadyRef.current = focusHubOnReady === true;
+      motion.phase = DARK_POOL_PHASE.OPENING;
+      setPhase(DARK_POOL_PHASE.OPENING);
+      cueTimelineRef.current?.kill();
+      cueTimelineRef.current = null;
+
+      const openingTimeline = gsap.timeline({
+        defaults: { ease: "power2.inOut" },
+        onUpdate: wakeScene,
+        onComplete: () => {
+          motion.phase = DARK_POOL_PHASE.HUB_READY;
+          if (mountedRef.current) {
+            setPhase(DARK_POOL_PHASE.HUB_READY);
+            if (focusHubOnReadyRef.current) {
+              setFocusRestoreSequence((sequence) => sequence + 1);
+            }
+          }
+          focusHubOnReadyRef.current = false;
+          wakeScene();
+        },
+      });
+
+      openingTimeline
+        .addLabel("recognition", 0)
+        .to(
+          motion,
+          {
+            recognition: 1,
+            cue: 0,
+            duration: 0.3,
+            ease: "sine.out",
+          },
+          "recognition",
+        )
+        .to(
+          motion,
+          {
+            cameraTopDown: 1,
+            duration: 1.25,
+            ease: "power2.inOut",
+          },
+          "recognition",
+        )
+        .addLabel("pressure", "recognition+=0.18")
+        .to(
+          motion,
+          {
+            pressure: 1,
+            duration: 0.52,
+            ease: "power3.in",
+          },
+          "pressure",
+        )
+        .addLabel("rise", "pressure+=0.22")
+        .to(
+          motion,
+          {
+            rise: 1,
+            duration: 0.82,
+            ease: "power3.out",
+          },
+          "rise",
+        )
+        .addLabel("unfurl", "rise+=0.34")
+        .to(
+          motion,
+          {
+            open: 1,
+            duration: 1.28,
+            ease: "power3.inOut",
+          },
+          "unfurl",
+        )
+        .addLabel("settle", "unfurl+=0.9")
+        .to(
+          motion,
+          {
+            pressure: 0,
+            settle: 1,
+            duration: 0.82,
+            ease: "sine.out",
+          },
+          "settle",
+        );
+
+      openingTimelineRef.current = openingTimeline;
+      return true;
+    },
+  );
+
+  const activateLotusDestination = contextSafe((destinationId) => {
+    const motion = motionRef.current;
+    if (
+      !canActivateLotusHubDestination(
+        motion.phase,
+        selectionSnapshotRef.current,
+      )
+    ) {
       return false;
     }
 
-    motion.phase = DARK_POOL_PHASE.OPENING;
-    setPhase(DARK_POOL_PHASE.OPENING);
-    cueTimelineRef.current?.kill();
-    cueTimelineRef.current = null;
+    const snapshot = createLotusHubSelectionSnapshot(
+      hubRuntime.model,
+      destinationId,
+      retrievedIdsRef.current,
+    );
+    if (!snapshot) {
+      return false;
+    }
 
-    const openingTimeline = gsap.timeline({
-      defaults: { ease: "power2.inOut" },
-      onUpdate: wakeScene,
-      onComplete: () => {
-        motion.phase = DARK_POOL_PHASE.HUB_HANDOFF;
-        if (mountedRef.current) {
-          setPhase(DARK_POOL_PHASE.HUB_HANDOFF);
-        }
-        wakeScene();
-      },
+    selectionSnapshotRef.current = snapshot;
+    hubInteractionRef.current.hoveredId = null;
+    hubInteractionRef.current.pressedId = null;
+    motion.phase = DARK_POOL_PHASE.HUB_TRANSITION_BUSY;
+    setSelectedId(snapshot.destinationId);
+    setRememberedFocusId(snapshot.destinationId);
+    setPhase(DARK_POOL_PHASE.HUB_TRANSITION_BUSY);
+    wakeScene();
+
+    selectionCommitRef.current = gsap.delayedCall(0.16, () => {
+      selectionCommitRef.current = null;
+      if (
+        mountedRef.current &&
+        selectionSnapshotRef.current === snapshot
+      ) {
+        onDestinationHandoff(snapshot);
+      }
     });
 
-    openingTimeline
-      .addLabel("recognition", 0)
-      .to(
-        motion,
-        {
-          recognition: 1,
-          cue: 0,
-          duration: 0.3,
-          ease: "sine.out",
-        },
-        "recognition",
-      )
-      .to(
-        motion,
-        {
-          cameraTopDown: 1,
-          duration: 1.25,
-          ease: "power2.inOut",
-        },
-        "recognition",
-      )
-      .addLabel("pressure", "recognition+=0.18")
-      .to(
-        motion,
-        {
-          pressure: 1,
-          duration: 0.52,
-          ease: "power3.in",
-        },
-        "pressure",
-      )
-      .addLabel("rise", "pressure+=0.22")
-      .to(
-        motion,
-        {
-          rise: 1,
-          duration: 0.82,
-          ease: "power3.out",
-        },
-        "rise",
-      )
-      .addLabel("unfurl", "rise+=0.34")
-      .to(
-        motion,
-        {
-          open: 1,
-          duration: 1.28,
-          ease: "power3.inOut",
-        },
-        "unfurl",
-      )
-      .addLabel("settle", "unfurl+=0.9")
-      .to(
-        motion,
-        {
-          pressure: 0,
-          settle: 1,
-          duration: 0.82,
-          ease: "sine.out",
-        },
-        "settle",
-      );
-
-    openingTimelineRef.current = openingTimeline;
     return true;
   });
+
+  const completeLotusReturn = useCallback(
+    (destinationId) => {
+      if (
+        selectionSnapshotRef.current?.destinationId !== destinationId
+      ) {
+        return false;
+      }
+
+      const result = createLotusHubReturnResult(
+        hubRuntime.model,
+        retrievedIdsRef.current,
+        destinationId,
+      );
+      if (!result) {
+        return false;
+      }
+
+      const nextRetrievedIds = new Set(result.retrievedIds);
+      retrievedIdsRef.current = nextRetrievedIds;
+      setRetrievedIds(nextRetrievedIds);
+      setRetrievalAnnouncement(result.announcement);
+      setSelectedId(null);
+      setRememberedFocusId(result.destinationId);
+      setFocusRestoreSequence((sequence) => sequence + 1);
+      hubInteractionRef.current.hoveredId = null;
+      hubInteractionRef.current.pressedId = null;
+      selectionCommitRef.current?.kill();
+      selectionCommitRef.current = null;
+      selectionSnapshotRef.current = null;
+      motionRef.current.phase = DARK_POOL_PHASE.HUB_READY;
+      setPhase(DARK_POOL_PHASE.HUB_READY);
+      wakeScene();
+      return true;
+    },
+    [hubRuntime.model, wakeScene],
+  );
+
+  useEffect(() => {
+    if (!hubControllerRef || typeof hubControllerRef !== "object") {
+      return undefined;
+    }
+
+    const controller = Object.freeze({
+      completeReturn: completeLotusReturn,
+    });
+    hubControllerRef.current = controller;
+
+    return () => {
+      if (hubControllerRef.current === controller) {
+        hubControllerRef.current = null;
+      }
+    };
+  }, [completeLotusReturn, hubControllerRef]);
+
+  const handleHubRovingFocusChange = useCallback(
+    (destinationId) => {
+      if (
+        hubRuntime.model.destinations.some(
+          (destination) => destination.id === destinationId,
+        )
+      ) {
+        setRememberedFocusId(destinationId);
+      }
+    },
+    [hubRuntime.model.destinations],
+  );
+
+  const handleHubFocusChange = useCallback(
+    (destinationId) => {
+      hubInteractionRef.current.focusedId = destinationId;
+      wakeScene();
+    },
+    [wakeScene],
+  );
+
+  const handleHubPressChange = useCallback(
+    (destinationId) => {
+      hubInteractionRef.current.pressedId = destinationId;
+      wakeScene();
+    },
+    [wakeScene],
+  );
 
   const handlePointerMove = useCallback(
     (event) => {
@@ -263,8 +514,8 @@ export default function CinematicRoute({
   );
 
   const handlePointerLeave = useCallback(() => {
-    resetTransientIntent();
-  }, [resetTransientIntent]);
+    resetWaterInteraction();
+  }, [resetWaterInteraction]);
 
   const handleHoverChange = useCallback(
     (hovered) => {
@@ -308,64 +559,118 @@ export default function CinematicRoute({
     [onExitToEvidence],
   );
 
-  const operable = canActivateDarkPool(phase, sceneReady);
+  const operable = canActivateDarkPool(
+    phase,
+    sceneReady,
+    hubRuntime.model.ok,
+  );
   const controlState = operable
     ? "Lotus ready to open"
     : phase === DARK_POOL_PHASE.OPENING
       ? "Lotus opening"
       : "Lotus open";
 
+  if (!hubRuntime.model.ok) {
+    return null;
+  }
+
   return (
     <main
       ref={rootRef}
       className="cinematic-route"
       data-cinematic-phase={phase}
+      data-focus-restore-sequence={focusRestoreSequence}
+      data-hub-fixture={hubPreview?.key}
+      data-remembered-focus-id={rememberedFocusId ?? undefined}
       data-scene-ready={sceneReady ? "true" : "false"}
+      data-selected-id={selectedId ?? undefined}
     >
       <h1 className="visually-hidden">Lotus experience</h1>
 
-      <nav className="cinematic-utility" aria-label="Cinematic utility">
+      <nav
+        className="cinematic-utility"
+        aria-label="Cinematic utility"
+        onPointerEnter={resetTransientIntent}
+      >
         <a href="#evidence" onClick={handleEvidenceClick}>
           Evidence
         </a>
       </nav>
 
+      {hubPreview?.marker ? (
+        <p className="cinematic-preview-marker">{hubPreview.marker}</p>
+      ) : null}
+
       <section
         ref={stageRef}
         className="dark-pool-stage"
         aria-label="Lotus scene"
-        onPointerMove={handlePointerMove}
+        onPointerMoveCapture={handlePointerMove}
         onPointerLeave={handlePointerLeave}
         onPointerCancel={handlePointerLeave}
       >
         <Suspense fallback={null}>
           <DarkPoolScene
             invalidateRef={invalidateRef}
+            hubInteractionRef={hubInteractionRef}
+            hubLayout={hubRuntime.layout}
             motionRef={motionRef}
             onActivate={activateLotus}
+            onDestinationActivate={activateLotusDestination}
             onHoverChange={handleHoverChange}
             onReady={handleSceneReady}
             onRuntimeFailure={handleRuntimeFailure}
+            retrievedIds={retrievedIds}
+            selectedId={selectedId}
           />
         </Suspense>
       </section>
 
       <div className="cinematic-semantic-layer">
-        <button
-          className="cinematic-lotus-control"
-          type="button"
-          aria-label="Open the lotus"
-          aria-describedby="cinematic-lotus-status"
-          disabled={!operable}
-          onClick={activateLotus}
-          onFocus={() => handleFocusChange(true)}
-          onBlur={() => handleFocusChange(false)}
-        >
-          Open the lotus
-        </button>
+        {phase === DARK_POOL_PHASE.HUB_READY ||
+        phase === DARK_POOL_PHASE.HUB_TRANSITION_BUSY ? (
+          <LotusHubControls
+            destinations={hubRuntime.model.destinations}
+            focusRestoreSequence={focusRestoreSequence}
+            neighbors={hubRuntime.neighbors}
+            onActivate={activateLotusDestination}
+            onFocusChange={handleHubFocusChange}
+            onPressChange={handleHubPressChange}
+            onRovingFocusChange={handleHubRovingFocusChange}
+            phase={phase}
+            rememberedFocusId={rememberedFocusId}
+            retrievedIds={retrievedIds}
+            selectedId={selectedId}
+          />
+        ) : (
+          <button
+            className="cinematic-lotus-control"
+            type="button"
+            aria-label="Open the lotus"
+            aria-describedby="cinematic-lotus-status"
+            disabled={!operable}
+            onClick={(event) => {
+              activateLotus({
+                focusHubOnReady: event.detail === 0,
+              });
+            }}
+            onFocus={() => handleFocusChange(true)}
+            onBlur={() => handleFocusChange(false)}
+          >
+            Open the lotus
+          </button>
+        )}
         <span id="cinematic-lotus-status" className="visually-hidden">
           {controlState}
         </span>
+        <p
+          className="visually-hidden"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+        >
+          {retrievalAnnouncement}
+        </p>
       </div>
     </main>
   );

@@ -16,9 +16,28 @@ The numbered review above is preserved as the original problem record. Problem 1
 
 The accepted water response is a compact directional finger wake, not a cursor-sized droplet source. It accounts for cursor movement direction, speed, and distance; uses smooth sampling to hide the simulation grid; damps and clears within about 0.9 seconds; does not accumulate into unstable resonance during repeated circular movement; and cannot be triggered by the Lotus, pointer entry, or focus restoration.
 
-Problem 3 remains open and is not part of this resolution.
+Problem 3 was reopened separately on 2026-07-18. The user reviewed the revised implementation and accepted it as complete on 2026-07-18.
 
-## Current pass: camera correction
+## Current pass: light pearl, contact shadow, and reflection
+
+The first Problem 3 draft used an invisible cursor light and produced a bright cyan smear on the surface. The user rejected that result and approved a different direction: one crisp light pearl with a soft edge, a dim shadow directly beneath it, and a restrained teal reflection deformed by the moving water.
+
+### Motion and rendering specification
+
+- Purpose: make the pointer feel like a small light held just above dark water, without turning the scene into a glowing cursor effect.
+- Trigger: fine-pointer movement inside the ready, dormant Dark Pool.
+- Sequence: the pearl follows the pointer on a plane above the water; its vertical projection creates a dark contact footprint; a dim reflected image bends with the simulated water normals; nearby Lotus surfaces receive only short-range light.
+- Affected elements: the existing water shader, one pearl mesh and procedural halo, and one short-range point light inside the existing React Three Fiber canvas.
+- Pointer response: position and visibility damp toward the latest pointer intent. The accepted directional water wake remains separate and unchanged.
+- Static end state: the pearl, footprint, reflection, and local light fade out when pointer intent ends.
+- Exit behavior: fade on pool leave, Evidence utility entry, and committed Lotus activation; restore the native cursor when the dormant interaction ends.
+- Reduced-motion and unsupported-device behavior: the existing Evidence Index remains the composed fallback and does not mount the pearl.
+- Performance budget: one canvas, demand rendering, no bloom, no planar reflection pass, no path tracing, no dynamic shadow map, and no new dependency.
+- Removal plan: this replaces the invisible broad cursor light and cyan surface smear; it does not stack another effect over them.
+
+This is a deliberate exception to the earlier no-cursor-graphic direction. Browser implementation was inspected by Codex and accepted by the user. Problem 3 is resolved.
+
+## Earlier pass: camera correction
 
 The camera angle and the lens angle are different controls:
 
@@ -46,6 +65,6 @@ The old camera used a 42-degree field of view, but its position produced a camer
 - Performance budget: no new canvas, render pass, dependency, or React frame-by-frame state.
 - Removal plan: this replaces the old raw camera position values and the old opening drift.
 
-## Deferred work
+## Remaining review boundary
 
-Problems 1 and 3 were not part of the camera correction. Problem 1 has since been resolved. Problem 3 remains deferred; its recommended implementation, estimates, risks, and acceptance checks are recorded in `DARK_POOL_PROPOSAL.md`.
+Problems 1 and 3 are resolved. This acceptance closes the reviewed Dark Pool light problem only. Production admission, Lotus Hub data and controls, petal interaction states, bloom, a reflection render pass, path tracing, and wider WO-D2C work remain outside this pass.

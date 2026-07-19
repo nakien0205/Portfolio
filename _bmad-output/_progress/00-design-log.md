@@ -21,7 +21,7 @@
 
 | Task | Started | Agent |
 | --- | --- | --- |
-| WO-D2C — Isolated Dark Pool Discovery building | 2026-07-17 | User + Codex |
+| No active work order — petal animation will be scoped in a new session | — | — |
 
 ---
 
@@ -100,6 +100,9 @@
 | 02-technical-screeners-safe-route-to-evidence | 02.1 | Capability Preflight | building | 2026-07-17 |
 | 02-technical-screeners-safe-route-to-evidence | 02.1 | Capability Preflight | built | 2026-07-17 |
 | 05-curious-opportunity-visitors-lotus-discovery | 05.1 | Dark Pool Discovery | building | 2026-07-17 |
+| 05-curious-opportunity-visitors-lotus-discovery | 05.1 | Dark Pool Discovery | built | 2026-07-18 |
+| 05-curious-opportunity-visitors-lotus-discovery | 05.2 | Lotus Hub | building | 2026-07-18 |
+| 05-curious-opportunity-visitors-lotus-discovery | 05.2 | Lotus Hub | built | 2026-07-18 |
 
 **Status values:** `discussed` → `wireframed` → `specified` → `explored` → `building` → `built` → `approved` | `removed`
 
@@ -144,10 +147,44 @@
 | 2026-07-17 | Accept WO-D2B after user browser review; record implementation at commit `2f5462c` with a clean working tree, mark Capability Preflight built, and require separate approval before any subsequent work order | User acceptance | User, Codex |
 | 2026-07-17 | Bound WO-D2C to the lazy cinematic shell and isolated Dark Pool Discovery; keep production admission unresolved and the Hub, chapters, thresholds, sound, Escape, and destination work out of scope | User instruction plus canonical dependency order | User, Codex |
 | 2026-07-18 | Accept and close WO-D2C Problem 1 after the compact directional water field passed repeated-stroke, settling, demand-rendering, automated, build, and desktop-browser checks; keep Problem 3 and the wider WO-D2C scope open | User acceptance after browser review | User, Codex |
+| 2026-07-18 | Reopen Problem 3 and replace the rejected broad cursor light with one crisp light pearl, a dim contact shadow, a restrained wave-deformed teal reflection, and short-range Lotus illumination; keep user visual acceptance pending | User-selected revised direction plus browser inspection | User, Codex |
+| 2026-07-18 | Accept and close WO-D2C Problem 3 after reviewing the light pearl, contact shadow, and wave-deformed teal reflection; keep Lotus Hub implementation and the wider work-order boundary separate | User acceptance | User, Codex |
+| 2026-07-18 | Accept and close WO-D2C, mark Dark Pool Discovery built, and authorize WO-D2D Lotus Hub implementation from the approved 05.2 plan; preserve the accepted water, light pearl, Evidence fallback, single-canvas boundary, and 90-degree activated camera | User `C` approval after the WO-D2D environment baseline | User, Codex |
+| 2026-07-18 | Accept and close WO-D2D after the restored ten-petal closed Lotus, aligned equal-weight open Hub, and direct-hit hover ownership passed user review; mark Lotus Hub built and defer petal-animation expansion to a separately scoped new session | User acceptance after rendered-browser corrections | User, Codex |
 
 ---
 
 ## Progress
+
+### 2026-07-18 — Phase 5: WO-D2D accepted; Lotus Hub built
+
+**User acceptance:** After reviewing the corrected rendered Hub and the direct petal-hover fix, the user instructed Codex to wrap up the work order and mark the Lotus finished. This closes WO-D2D and marks Scenario 05.2 Lotus Hub `built`; it does not start or approve the next petal-animation pass.
+
+**Accepted result:** The continuing one-Canvas scene preserves the original five-outer plus five-inner closed Lotus, opens into the validated variable destination set, aligns the equal-weight radial layout to the top-down camera, avoids pointer-open preselection, and gives open-Hub hover ownership only to the directly hit operable petal. Keyboard focus remains explicit and equivalent without making one idle petal look recommended.
+
+**Final verification:** The full Node suite passes **47 of 47** tests. Lotus source and test syntax checks, `npm run build -- --configLoader runner`, the production fixture-exclusion scan, and `git diff --check` pass. The final build transforms 53 modules. No debug logging, debugger statement, TODO/FIXME marker, dependency change, or production fixture marker was found in the WO-D2D surface.
+
+**Preserved boundaries:** Production destination mapping remains empty and fail-closed, so production `/` remains Evidence-first. Scenario 03.2 chapter-entry motion, return/revisit journeys, chapter content, completed-center behavior, hold-Escape, sound, and production cinematic admission remain deferred. The known lazy-scene chunk-size warning and Three.js `Clock` deprecation remain documented limitations.
+
+**Closeout:** There is no active work order. Petal animation must begin as a separately scoped browser-output-first pass in a new session. No branch, dependency, or commit was created.
+
+### 2026-07-18 — Phase 5: WO-D2D implementation complete; verification gate pending
+
+**Implementation:** The fixed two-ring Lotus handoff is replaced by one validated, deterministic, variable-count petal system in the existing Canvas. The Hub now has equal-angle layout and camera fit, spatial roving keyboard controls, shared pointer/semantic activation, immutable selection handoff, visit-only retrieval and revisit state, an inert center, and exact Evidence-first failure cleanup.
+
+**Scope held:** Production destination mapping remains empty and fail-closed. No chapter route, Scenario 03.2 transition motion, return animation, completed-center behavior, hold-Escape controller, sound UI, production admission threshold, new dependency, branch, or commit was added.
+
+**Verification evidence:** All 47 tests pass; syntax checks, the Vite production build, fixture-exclusion scan, and `git diff --check` pass. Browser checks at 1440 by 900, 1024 by 768, and the 390 by 844 Evidence fallback covered odd/even/retrieved/invalid fixtures, all arrow directions, Tab exit, Enter/Space/pointer parity, busy idempotence, demand-render settle, Evidence priority, WebGL context loss, repeated one-Canvas cycles, direct evidence fragments, and console output. There are zero browser errors; the existing Three.js `Clock` warning and lazy-scene chunk warning remain.
+
+**Status:** Scenario 05.2 stays `building` until the user continues to WDS Step 4 verification and reviews the rendered Hub.
+
+### 2026-07-18 — Phase 5: WO-D2C accepted; WO-D2D authorized
+
+**Acceptance:** The user explicitly selected `C` after the WO-D2D plan and environment baseline. WO-D2C is closed, Dark Pool Discovery is marked built, and WO-D2D may proceed to implementation.
+
+**Verified baseline:** All 37 existing tests pass, the production build succeeds with Vite's runner config loader, the current development preview and production Evidence Index both return HTTP 200, and `git diff --check` reports no errors. The existing lazy `DarkPoolScene` chunk-size warning and Three.js `Clock` deprecation remain known limitations.
+
+**Implementation boundary:** Build Lotus Hub only through the Scenario 03.2 handoff contract. Preserve the accepted Dark Pool water, light pearl, 90-degree activated camera, one-canvas architecture, and complete Evidence Index fallback. Do not add chapters, return motion, hold-Escape behavior, sound, completed-center behavior, production admission thresholds, final public destination mapping, dependencies, branches, or commits.
 
 ### 2026-07-17 — Phase 5: Development Step 1 approved
 
@@ -442,7 +479,17 @@
 
 **Verification:** All 36 tests, the production build with Vite's runner config loader, and `git diff --check` passed. At 1440 by 900, slow, fast, curved, crossing, and repeated circular strokes were checked in the real browser. A 12-circle, 862-stroke stress pass did not accumulate old waves into unstable resonance; only the recent wake remained visible. Settled compute work stopped, the scene retained one canvas, and no new console error appeared. The existing non-fatal `THREE.Clock` deprecation warning remains.
 
-**Boundary:** Problem 3 remains deferred. Cursor-light reflection, Fresnel, bloom, Lotus redesign, production admission, Hub controls, routes, dependencies, branches, and commits were not approved by this closeout. Dark Pool Discovery therefore remains `building` at the work-order level.
+**Boundary at the Problem 1 closeout:** Problem 3 was still deferred at this point. Cursor-light reflection, Fresnel, bloom, Lotus redesign, production admission, Hub controls, routes, dependencies, branches, and commits were not approved by that closeout. Dark Pool Discovery therefore remained `building` at the work-order level.
+
+### 2026-07-18 — Phase 5: WO-D2C Problem 3 revised implementation checkpoint
+
+**Approved scope:** The user rejected the first invisible cursor-light draft and selected one crisp light pearl with a soft edge, a dim shadow directly beneath it, and a restrained teal reflection deformed by the moving water. This is a deliberate exception to the earlier no-cursor-graphic rule; it does not approve a reticle, particle trail, bloom, path tracing, planar reflection pass, Lotus redesign, or wider WO-D2C work.
+
+**Implemented:** The dormant ready canvas hides the native cursor and tracks one procedural pearl on a plane above the water. A vertical surface projection drives a soft dark contact footprint. The water shader derives a bounded reflected image from the camera, pearl, and the same simulated-water normals used by Problem 1, so the recent wake deforms the teal reflection. One short-range point light and an explicit Lotus-proximity field prevent the rejected broad cyan wash. The whole response fades when pointer intent ends or activation commits; entering the Evidence utility clears transient intent. The accepted wake, one-canvas ownership, demand rendering, Evidence fallback, and no-new-dependency boundary remain intact.
+
+**Verification:** All 37 tests pass. `npm run build -- --configLoader runner` passes with 49 transformed modules; the lazy Dark Pool scene is 909.51 kB / 242.41 kB gzip and retains Vite's existing large-chunk warning. `git diff --check` passes with only the repository's LF-to-CRLF notices. In a clean 1440 by 900 browser session, the pearl retained its crisp core and soft teal edge over open water and the Lotus; the dim shadow/reflection footprint stayed below it; far-field pointer placement did not brighten the Lotus; activation removed the pearl, restored the native cursor, and retained one canvas. The clean console contains no application error. The existing non-fatal `THREE.Clock` deprecation warning remains.
+
+**Resolution:** The user reviewed the result on 2026-07-18, said it was good enough for the current pass, and instructed Codex to log Problem 3 as complete. Problem 3 is resolved. This acceptance does not authorize production admission, Lotus Hub implementation, dependencies, branches, or commits, and it does not by itself close the wider WO-D2C work order.
 
 ### 2026-07-17 — Phase 4: Must vertical slice UX design complete
 

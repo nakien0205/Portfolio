@@ -76,6 +76,22 @@ html[data-portfolio-route="cinematic"] #root {
   text-decoration-color: var(--color-safety);
 }
 
+.cinematic-preview-marker {
+  position: absolute;
+  z-index: 5;
+  bottom: var(--space-sm);
+  left: var(--space-lg);
+  padding: var(--space-xs) var(--space-sm);
+  margin: 0;
+  border: 1px solid rgba(106, 198, 187, 0.38);
+  color: var(--color-foam);
+  background: rgba(2, 13, 16, 0.78);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+}
+
 .dark-pool-stage {
   position: absolute;
   z-index: 1;
@@ -97,7 +113,7 @@ html[data-portfolio-route="cinematic"] #root {
 
 .cinematic-route[data-cinematic-phase="scene-dormant"][data-scene-ready="true"]
   .dark-pool-canvas {
-  cursor: pointer;
+  cursor: none;
 }
 
 .cinematic-semantic-layer {
@@ -131,6 +147,10 @@ html[data-portfolio-route="cinematic"] #root {
   .cinematic-utility {
     padding-right: var(--space-sm);
     padding-left: var(--space-sm);
+  }
+
+  .cinematic-preview-marker {
+    left: var(--space-sm);
   }
 }
 

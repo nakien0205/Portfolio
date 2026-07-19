@@ -1,4 +1,5 @@
 import { CAPABILITY_SIGNAL } from "./capabilityPreflight.js";
+export { resolveLotusHubPreview } from "./lotusHubPreview.js";
 import { resolveRouteFromSignals } from "./route.js";
 
 export const CINEMATIC_PREVIEW_PARAMETER = "preview";
