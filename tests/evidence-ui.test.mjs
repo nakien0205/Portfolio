@@ -248,6 +248,13 @@ test("the rendered index has one semantic heading tree and a working first skip 
   assert.match(renderedIndex, /id="idx-orientation-identity-heading" tabindex="-1"/);
 });
 
+test("the development header links to the Dark Pool test preview", () => {
+  assert.match(
+    renderedIndex,
+    /<nav aria-label="Portfolio"><a href="\/\?preview=dark-pool">Dark pool<\/a><a href="#evidence" aria-current="page">Evidence<\/a>/,
+  );
+});
+
 test("the rendered ledger contains the exact records, capabilities, and claim lineage", () => {
   evidenceIndex.records.forEach((record) => {
     assert.equal(

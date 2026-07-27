@@ -5,6 +5,7 @@ import test, { after } from "node:test";
 import reactPlugin from "@vitejs/plugin-react";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import * as THREE from "three";
 import { createServer } from "vite";
 
 import { DARK_POOL_PHASE } from "../src/darkPoolRuntime.js";
@@ -33,6 +34,16 @@ import {
   LOTUS_HUB_FIXTURE,
   resolveLotusHubPreview,
 } from "../src/lotusHubPreview.js";
+import {
+  LOTUS_PETAL_DISSOLVE_COMPLETE,
+  LOTUS_PETAL_PARTICLE_COUNT,
+  LOTUS_PETAL_PARTICLE_LIMIT,
+  configureLotusPetalDissolveMaterial,
+  createLotusPetalParticleGeometry,
+  createLotusPetalParticleMaterial,
+  disposeLotusPetalParticles,
+  setLotusPetalDissolveProgress,
+} from "../src/lotusPetalParticles.js";
 
 const vite = await createServer({
   appType: "custom",
@@ -76,6 +87,22 @@ function modelForFixture(fixtureKey) {
 
 function occurrences(source, pattern) {
   return [...source.matchAll(pattern)].length;
+}
+
+async function readGlb(relativePath) {
+  const asset = await readFile(new URL(relativePath, import.meta.url));
+  assert.equal(asset.subarray(0, 4).toString("ascii"), "glTF");
+  assert.equal(asset.readUInt32LE(4), 2);
+  assert.equal(asset.readUInt32LE(8), asset.byteLength);
+
+  const jsonLength = asset.readUInt32LE(12);
+  assert.equal(asset.subarray(16, 20).toString("ascii"), "JSON");
+  return {
+    asset,
+    gltf: JSON.parse(
+      asset.subarray(20, 20 + jsonLength).toString("utf8"),
+    ),
+  };
 }
 
 function approximatelyEqual(left, right, tolerance = 1e-10) {
@@ -633,6 +660,237 @@ test("the route fails closed and keeps a single dormant semantic entry", () => {
   assert.match(previewMarkup, /Development fixture · odd/);
 });
 
+test("the two source petals produce one bounded web GLB without baked animation", async () => {
+  const sourceAssets = await Promise.all([
+    readGlb("../lotus_petal.glb"),
+    readGlb("../lotus_petal_2.glb"),
+  ]);
+
+  sourceAssets.forEach(({ gltf }) => {
+    assert.equal(gltf.asset.version, "2.0");
+    assert.equal(gltf.meshes.length, 1);
+    assert.equal(gltf.nodes.length, 1);
+    assert.equal(gltf.nodes[0].name, "lotus_model");
+    assert.equal(gltf.nodes[0].mesh, 0);
+
+    const [primitive] = gltf.meshes[0].primitives;
+    assert.equal(gltf.meshes[0].primitives.length, 1);
+    assert.equal(typeof primitive.attributes.POSITION, "number");
+    assert.equal(typeof primitive.attributes.NORMAL, "number");
+    assert.equal(typeof primitive.attributes.TEXCOORD_0, "number");
+    assert.equal(typeof primitive.indices, "number");
+
+    const material = gltf.materials[primitive.material];
+    assert.equal(material.name, "Material.001");
+    assert.equal(material.doubleSided, true);
+    assert.equal(
+      typeof material.pbrMetallicRoughness.baseColorTexture.index,
+      "number",
+    );
+    assert.equal((gltf.animations ?? []).length, 0);
+  });
+
+  const { asset: webAsset, gltf: webGltf } = await readGlb(
+    "../lotus_petals.web.glb",
+  );
+  assert.equal(webGltf.meshes.length, 2);
+  assert.equal(webGltf.nodes.length, 2);
+  assert.deepEqual(
+    webGltf.nodes.map((node) => node.name),
+    ["lotus_model", "lotus_bud_model"],
+  );
+  assert.equal(webGltf.materials.length, 1);
+  assert.equal(webGltf.images.length, 1);
+  assert.equal(webGltf.textures.length, 1);
+  assert.equal((webGltf.animations ?? []).length, 0);
+  assert.ok(
+    webAsset.byteLength <
+      sourceAssets.reduce(
+        (total, sourceAsset) => total + sourceAsset.asset.byteLength,
+        0,
+      ),
+  );
+
+  webGltf.meshes.forEach((mesh, index) => {
+    const primitive = mesh.primitives[0];
+    const sourcePrimitive =
+      sourceAssets[index].gltf.meshes[0].primitives[0];
+    assert.equal(
+      webGltf.accessors[primitive.attributes.POSITION].count,
+      sourceAssets[index].gltf.accessors[
+        sourcePrimitive.attributes.POSITION
+      ].count,
+    );
+    assert.equal(primitive.material, 0);
+  });
+});
+
+test("runtime petal particles are GPU-batched, deterministic, and release tip-first", () => {
+  const sourceGeometry = new THREE.PlaneGeometry(2, 4, 6, 10);
+  sourceGeometry.computeBoundingBox();
+  const sourceBounds = sourceGeometry.boundingBox.clone();
+  const particleCount = 1024;
+  const firstParticles = createLotusPetalParticleGeometry(
+    sourceGeometry,
+    { count: particleCount, seed: 72 },
+  );
+  const secondParticles = createLotusPetalParticleGeometry(
+    sourceGeometry,
+    { count: particleCount, seed: 72 },
+  );
+  const sourcePosition =
+    firstParticles.getAttribute("aSourcePosition");
+  const sourceUv = firstParticles.getAttribute("aSourceUv");
+  const particleMotion =
+    firstParticles.getAttribute("aParticleMotion");
+  const particleDirection =
+    firstParticles.getAttribute("aParticleDirection");
+
+  assert.equal(LOTUS_PETAL_PARTICLE_COUNT, 3200);
+  assert.ok(
+    LOTUS_PETAL_PARTICLE_COUNT <= LOTUS_PETAL_PARTICLE_LIMIT,
+  );
+  assert.equal(firstParticles.isInstancedBufferGeometry, true);
+  assert.equal(firstParticles.instanceCount, particleCount);
+  assert.equal(firstParticles.userData.particleCount, particleCount);
+  assert.equal(
+    firstParticles.userData.releaseAxis,
+    "local-positive-y",
+  );
+  assert.ok(
+    firstParticles.getAttribute("position").count *
+      LOTUS_PETAL_PARTICLE_COUNT <=
+      50000,
+  );
+
+  [
+    "aSourcePosition",
+    "aSourceNormal",
+    "aSourceUv",
+    "aParticleShape",
+    "aParticleMotion",
+    "aParticleDirection",
+    "aParticleSpin",
+  ].forEach((attributeName) => {
+    assert.equal(
+      firstParticles.getAttribute(attributeName).count,
+      particleCount,
+    );
+    assert.deepEqual(
+      firstParticles.getAttribute(attributeName).array,
+      secondParticles.getAttribute(attributeName).array,
+    );
+  });
+
+  let baseDelayTotal = 0;
+  let baseSampleCount = 0;
+  let tipDelayTotal = 0;
+  let tipSampleCount = 0;
+
+  for (let index = 0; index < particleCount; index += 1) {
+    const sourceY = sourcePosition.getY(index);
+    const tipProgress =
+      (sourceY - sourceBounds.min.y) /
+      (sourceBounds.max.y - sourceBounds.min.y);
+    const releaseDelay = particleMotion.getX(index);
+    const releaseDuration = particleMotion.getY(index);
+
+    assert.ok(sourcePosition.getX(index) >= sourceBounds.min.x);
+    assert.ok(sourcePosition.getX(index) <= sourceBounds.max.x);
+    assert.ok(sourceY >= sourceBounds.min.y);
+    assert.ok(sourceY <= sourceBounds.max.y);
+    assert.ok(sourceUv.getX(index) >= 0);
+    assert.ok(sourceUv.getX(index) <= 1);
+    assert.ok(sourceUv.getY(index) >= 0);
+    assert.ok(sourceUv.getY(index) <= 1);
+    assert.ok(particleDirection.getY(index) > 0.9);
+    assert.ok(releaseDelay >= 0);
+    assert.ok(releaseDelay <= 1);
+    assert.ok(releaseDuration >= 0.2);
+    assert.ok(releaseDuration <= 0.3);
+
+    if (tipProgress >= 0.8) {
+      tipDelayTotal += releaseDelay;
+      tipSampleCount += 1;
+    } else if (tipProgress <= 0.2) {
+      baseDelayTotal += releaseDelay;
+      baseSampleCount += 1;
+    }
+  }
+
+  assert.ok(tipSampleCount > 0);
+  assert.ok(baseSampleCount > 0);
+  assert.ok(
+    tipDelayTotal / tipSampleCount <
+      baseDelayTotal / baseSampleCount,
+  );
+
+  const texture = new THREE.Texture();
+  const particleMaterial =
+    createLotusPetalParticleMaterial(texture);
+  assert.equal(particleMaterial.isShaderMaterial, true);
+  assert.equal(particleMaterial.uniforms.uProgress.value, 0);
+  assert.equal(particleMaterial.uniforms.uMap.value, texture);
+  assert.equal(particleMaterial.depthWrite, false);
+  assert.match(
+    particleMaterial.vertexShader,
+    /float emergence = smoothstep\(0\.0, 0\.08, localProgress\)/,
+  );
+  assert.match(
+    particleMaterial.vertexShader,
+    /vParticleAlpha =\s*emergence \*/,
+  );
+
+  const surfaceMaterial = new THREE.MeshStandardMaterial();
+  configureLotusPetalDissolveMaterial(
+    surfaceMaterial,
+    sourceBounds,
+  );
+  assert.equal(
+    setLotusPetalDissolveProgress(surfaceMaterial, 0.48),
+    true,
+  );
+  assert.equal(
+    surfaceMaterial.userData.lotusPetalDissolveUniforms
+      .uLotusPetalDissolveProgress.value,
+    0.48,
+  );
+  setLotusPetalDissolveProgress(surfaceMaterial, 4);
+  assert.equal(
+    surfaceMaterial.userData.lotusPetalDissolveUniforms
+      .uLotusPetalDissolveProgress.value,
+    LOTUS_PETAL_DISSOLVE_COMPLETE,
+  );
+
+  const compiledShader = {
+    uniforms: {},
+    vertexShader:
+      "#include <common>\nvoid main() {\n#include <begin_vertex>\n}",
+    fragmentShader:
+      "#include <common>\nvoid main() {\n#include <clipping_planes_fragment>\n}",
+  };
+  surfaceMaterial.onBeforeCompile(compiledShader, null);
+  assert.match(
+    compiledShader.vertexShader,
+    /vLotusPetalLocalPosition = position/,
+  );
+  assert.match(
+    compiledShader.fragmentShader,
+    /lotusPetalThreshold < lotusPetalDissolveProgress/,
+  );
+  assert.equal(
+    compiledShader.uniforms.uLotusPetalDissolveProgress,
+    surfaceMaterial.userData.lotusPetalDissolveUniforms
+      .uLotusPetalDissolveProgress,
+  );
+
+  disposeLotusPetalParticles(firstParticles, particleMaterial);
+  secondParticles.dispose();
+  surfaceMaterial.dispose();
+  texture.dispose();
+  sourceGeometry.dispose();
+});
+
 test("source ownership preserves one canvas, one ID mapping, and the exclusions", async () => {
   const [
     mainSource,
@@ -641,6 +899,7 @@ test("source ownership preserves one canvas, one ID mapping, and the exclusions"
     routeSource,
     controlsSource,
     lotusSource,
+    particleSource,
     sceneSource,
     stylesSource,
     packageSource,
@@ -661,6 +920,10 @@ test("source ownership preserves one canvas, one ID mapping, and the exclusions"
     ),
     readFile(
       new URL("../src/components/LotusSystem.jsx", import.meta.url),
+      "utf8",
+    ),
+    readFile(
+      new URL("../src/lotusPetalParticles.js", import.meta.url),
       "utf8",
     ),
     readFile(
@@ -709,6 +972,21 @@ test("source ownership preserves one canvas, one ID mapping, and the exclusions"
     routeSource,
     /canActivateLotusHubDestination\(\s*motion\.phase,\s*selectionSnapshotRef\.current/,
   );
+  assert.match(routeSource, /petalDissolveProgress: 0/);
+  assert.match(routeSource, /petalReturnOpacity: 1/);
+  assert.match(routeSource, /\.addLabel\("disintegrate", 0\)/);
+  assert.match(routeSource, /\.addLabel\("petal-disintegrated"\)/);
+  assert.match(routeSource, /\.addLabel\("idle-return"\)/);
+  assert.doesNotMatch(
+    routeSource,
+    /selectedPetalOpacity|particleProgress/,
+  );
+  assert.doesNotMatch(routeSource, /\.addLabel\("reconstruct"\)/);
+  assert.match(routeSource, /petalTransitionTimelineRef\.current\?\.kill\(\)/);
+  assert.match(
+    routeSource,
+    /motion\.phase = DARK_POOL_PHASE\.HUB_READY;\s*selectionSnapshotRef\.current = null;/,
+  );
 
   assert.match(controlsSource, /<ul/);
   assert.match(controlsSource, /aria-label="Lotus destinations"/);
@@ -720,6 +998,61 @@ test("source ownership preserves one canvas, one ID mapping, and the exclusions"
 
   assert.match(lotusSource, /layout\.petals\.map/);
   assert.match(lotusSource, /ORIGINAL_CLOSED_LOTUS_SHELL/);
+  assert.match(
+    lotusSource,
+    /import lotusPetalModelsUrl from "\.\.\/\.\.\/lotus_petals\.web\.glb\?url"/,
+  );
+  assert.match(
+    lotusSource,
+    /useLoader\.preload\(GLTFLoader, lotusPetalModelsUrl\)/,
+  );
+  assert.match(
+    lotusSource,
+    /useLoader\(GLTFLoader, lotusPetalModelsUrl\)/,
+  );
+  assert.doesNotMatch(lotusSource, /@react-three\/drei|useGLTF/);
+  assert.match(lotusSource, /petalModels\.nodes\[PETAL_MODEL_NODE_NAME\]/);
+  assert.match(
+    lotusSource,
+    /petalModels\.nodes\[BUD_PETAL_MODEL_NODE_NAME\]/,
+  );
+  assert.match(
+    lotusSource,
+    /petalModels\.materials\[PETAL_MODEL_MATERIAL_NAME\]/,
+  );
+  assert.match(lotusSource, /createModelPetalGeometry\(petalModelNode,/);
+  assert.match(lotusSource, /createModelPetalGeometry\(budPetalModelNode,/);
+  assert.match(
+    lotusSource,
+    /createLotusPetalParticleGeometry\(petalGeometry\)/,
+  );
+  assert.match(lotusSource, /createLotusPetalParticleMaterial/);
+  assert.match(
+    lotusSource,
+    /configureLotusPetalDissolveMaterial/,
+  );
+  assert.match(lotusSource, /setLotusPetalDissolveProgress/);
+  assert.match(lotusSource, /name=\{`lotus-petal-particles:/);
+  assert.match(particleSource, /MeshSurfaceSampler/);
+  assert.match(particleSource, /THREE\.InstancedBufferGeometry/);
+  assert.match(particleSource, /LOTUS_PETAL_PARTICLE_COUNT = 3200/);
+  assert.match(
+    particleSource,
+    /LOTUS_PETAL_DISSOLVE_COMPLETE = 1\.15/,
+  );
+  assert.match(particleSource, /releaseAxis = "local-positive-y"/);
+  assert.match(
+    particleSource,
+    /1 - tipProgress \+ signedRandom\(random\) \* 0\.025/,
+  );
+  assert.match(
+    particleSource,
+    /vParticleAlpha =\s*emergence \*/,
+  );
+  assert.match(lotusSource, /map=\{petalTexture\}/);
+  assert.match(lotusSource, /emissiveMap=\{petalTexture\}/);
+  assert.doesNotMatch(lotusSource, /new THREE\.BufferGeometry/);
+  assert.doesNotMatch(lotusSource, /Float32BufferAttribute/);
   assert.match(lotusSource, /name="lotus-original-closed-shell"/);
   assert.match(
     lotusSource,
@@ -738,11 +1071,35 @@ test("source ownership preserves one canvas, one ID mapping, and the exclusions"
     lotusSource,
     /raycast=\{interactive \? PETAL_RAYCAST : NO_RAYCAST\}/,
   );
+  assert.match(lotusSource, /const blockDecorativePointer = \(event\) =>/);
+  assert.match(lotusSource, /onPointerMove=\{blockDecorativePointer\}/);
+  assert.match(lotusSource, /CLOSED_PETAL_WIDTH_SCALE/);
+  assert.match(lotusSource, /CLOSED_PETAL_DEPTH_SCALE/);
+  assert.match(lotusSource, /CLOSED_PETAL_ROTATION/);
   assert.match(lotusSource, /name="lotus-center"/);
   assert.match(lotusSource, /raycast=\{NO_RAYCAST\}/);
   assert.match(lotusSource, /centerWarmth = 0/);
+  assert.match(lotusSource, /if \(!selected\) \{/);
+  assert.doesNotMatch(
+    lotusSource,
+    /feedback\.selected \* 0\.075|feedback\.selected \* 0\.055/,
+  );
   assert.doesNotMatch(lotusSource, /useState|setState/);
   assert.doesNotMatch(lotusSource, /petalCount\s*===/);
+
+  const closedPetalStart = lotusSource.indexOf(
+    "name={`lotus-closed-petal:${config.id}`}",
+  );
+  const closedPetalEnd = lotusSource.indexOf(
+    "</mesh>",
+    closedPetalStart,
+  );
+  assert.ok(closedPetalStart >= 0 && closedPetalEnd > closedPetalStart);
+  const closedPetalSource = lotusSource.slice(
+    closedPetalStart,
+    closedPetalEnd,
+  );
+  assert.doesNotMatch(closedPetalSource, /transparent|opacity=|depthWrite/);
 
   const destinationStart = lotusSource.indexOf("layout.petals.map");
   const destinationEnd = lotusSource.indexOf(
@@ -756,12 +1113,14 @@ test("source ownership preserves one canvas, one ID mapping, and the exclusions"
   );
   assert.equal(
     occurrences(destinationPetalSource, /<lineSegments(?:\s|>)/g),
-    3,
+    0,
   );
   assert.equal(
     occurrences(destinationPetalSource, /raycast=\{NO_RAYCAST\}/g),
-    3,
+    2,
   );
+  assert.match(destinationPetalSource, /side=\{THREE\.BackSide\}/);
+  assert.match(destinationPetalSource, /toneMapped=\{false\}/);
 
   const openingHitStart = lotusSource.indexOf(
     'name="lotus-opening-hit-area"',
@@ -790,6 +1149,14 @@ test("source ownership preserves one canvas, one ID mapping, and the exclusions"
   assert.equal(occurrences(sceneSource, /<Canvas(?:\s|>)/g), 1);
   assert.equal(occurrences(lotusSource, /<Canvas(?:\s|>)/g), 0);
   assert.match(sceneSource, /frameloop="demand"/);
+  assert.match(
+    sceneSource,
+    /runtime\.petalDissolveProgress = motion\.petalDissolveProgress/,
+  );
+  assert.match(
+    sceneSource,
+    /runtime\.petalReturnOpacity = motion\.petalReturnOpacity/,
+  );
   assert.match(sceneSource, /dpr=\{\[1, 1\.4\]\}/);
   assert.match(sceneSource, /<LotusSystem/);
   assert.doesNotMatch(
@@ -801,6 +1168,7 @@ test("source ownership preserves one canvas, one ID mapping, and the exclusions"
     routeSource,
     controlsSource,
     lotusSource,
+    particleSource,
     sceneSource,
   ].join("\n");
   assert.doesNotMatch(

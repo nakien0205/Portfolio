@@ -105,6 +105,8 @@ test("the Dark Pool activation boundary is explicit and idempotent", () => {
     cameraTopDown: 0,
     open: 0,
     settle: 0,
+    petalDissolveProgress: 0,
+    petalReturnOpacity: 1,
   });
   assert.equal(canActivateDarkPool(DARK_POOL_PHASE.DORMANT, true), true);
   assert.equal(canActivateDarkPool(DARK_POOL_PHASE.DORMANT, false), false);

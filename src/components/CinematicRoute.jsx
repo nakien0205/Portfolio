@@ -27,6 +27,14 @@ import "../cinematic.css";
 
 const DarkPoolScene = lazy(() => import("./DarkPoolScene.jsx"));
 
+const PETAL_DISSOLVE_TIMING = Object.freeze({
+  complete: 1.15,
+  release: 3.25,
+  tail: 0.18,
+  restore: 0.28,
+  settle: 0.12,
+});
+
 gsap.registerPlugin(useGSAP);
 
 export { DARK_POOL_PHASE };
@@ -49,6 +57,8 @@ export function createDarkPoolMotionState() {
     cameraTopDown: 0,
     open: 0,
     settle: 0,
+    petalDissolveProgress: 0,
+    petalReturnOpacity: 1,
   };
 }
 
@@ -99,6 +109,7 @@ export default function CinematicRoute({
   const motionRef = useRef(createDarkPoolMotionState());
   const cueTimelineRef = useRef(null);
   const openingTimelineRef = useRef(null);
+  const petalTransitionTimelineRef = useRef(null);
   const selectionCommitRef = useRef(null);
   const selectionSnapshotRef = useRef(null);
   const focusHubOnReadyRef = useRef(false);
@@ -230,6 +241,7 @@ export default function CinematicRoute({
         const shouldPause = document.hidden;
         cueTimelineRef.current?.paused(shouldPause);
         openingTimelineRef.current?.paused(shouldPause);
+        petalTransitionTimelineRef.current?.paused(shouldPause);
         if (shouldPause) {
           resetWaterInteraction();
         } else {
@@ -245,12 +257,16 @@ export default function CinematicRoute({
         window.removeEventListener("blur", resetWaterInteraction);
         cueTimelineRef.current?.kill();
         openingTimelineRef.current?.kill();
+        petalTransitionTimelineRef.current?.kill();
         selectionCommitRef.current?.kill();
         cueTimelineRef.current = null;
         openingTimelineRef.current = null;
+        petalTransitionTimelineRef.current = null;
         selectionCommitRef.current = null;
         selectionSnapshotRef.current = null;
         focusHubOnReadyRef.current = false;
+        motionRef.current.petalDissolveProgress = 0;
+        motionRef.current.petalReturnOpacity = 1;
       };
     },
     { scope: hubRuntime.model.ok ? rootRef : undefined },
@@ -385,8 +401,11 @@ export default function CinematicRoute({
     }
 
     selectionSnapshotRef.current = snapshot;
+    petalTransitionTimelineRef.current?.kill();
     hubInteractionRef.current.hoveredId = null;
     hubInteractionRef.current.pressedId = null;
+    motion.petalDissolveProgress = 0;
+    motion.petalReturnOpacity = 1;
     motion.phase = DARK_POOL_PHASE.HUB_TRANSITION_BUSY;
     setSelectedId(snapshot.destinationId);
     setRememberedFocusId(snapshot.destinationId);
@@ -402,6 +421,64 @@ export default function CinematicRoute({
         onDestinationHandoff(snapshot);
       }
     });
+
+    const petalTransitionTimeline = gsap.timeline({
+      defaults: { overwrite: "auto" },
+      onUpdate: wakeScene,
+      onComplete: () => {
+        petalTransitionTimelineRef.current = null;
+        if (
+          !mountedRef.current ||
+          selectionSnapshotRef.current !== snapshot
+        ) {
+          return;
+        }
+
+        motion.petalDissolveProgress = 0;
+        motion.petalReturnOpacity = 1;
+        motion.phase = DARK_POOL_PHASE.HUB_READY;
+        selectionSnapshotRef.current = null;
+        setSelectedId(null);
+        setPhase(DARK_POOL_PHASE.HUB_READY);
+        wakeScene();
+      },
+    });
+
+    petalTransitionTimeline
+      .addLabel("disintegrate", 0)
+      .to(
+        motion,
+        {
+          petalDissolveProgress: PETAL_DISSOLVE_TIMING.complete,
+          duration: PETAL_DISSOLVE_TIMING.release,
+          ease: "sine.inOut",
+        },
+        "disintegrate",
+      )
+      .addLabel("petal-disintegrated")
+      .to(motion, {
+        petalDissolveProgress: PETAL_DISSOLVE_TIMING.complete,
+        duration: PETAL_DISSOLVE_TIMING.tail,
+        ease: "none",
+      })
+      .addLabel("idle-return")
+      .set(motion, {
+        petalDissolveProgress: 0,
+        petalReturnOpacity: 0,
+      })
+      .to(motion, {
+        petalReturnOpacity: 1,
+        duration: PETAL_DISSOLVE_TIMING.restore,
+        ease: "sine.out",
+      })
+      .addLabel("settle")
+      .to(motion, {
+        petalReturnOpacity: 1,
+        duration: PETAL_DISSOLVE_TIMING.settle,
+        ease: "none",
+      });
+
+    petalTransitionTimelineRef.current = petalTransitionTimeline;
 
     return true;
   });
@@ -432,6 +509,10 @@ export default function CinematicRoute({
       setFocusRestoreSequence((sequence) => sequence + 1);
       hubInteractionRef.current.hoveredId = null;
       hubInteractionRef.current.pressedId = null;
+      petalTransitionTimelineRef.current?.kill();
+      petalTransitionTimelineRef.current = null;
+      motionRef.current.petalDissolveProgress = 0;
+      motionRef.current.petalReturnOpacity = 1;
       selectionCommitRef.current?.kill();
       selectionCommitRef.current = null;
       selectionSnapshotRef.current = null;

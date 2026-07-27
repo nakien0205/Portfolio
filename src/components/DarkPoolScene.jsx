@@ -350,6 +350,8 @@ function createRuntimeState() {
     cameraTopDown: 0,
     open: 0,
     settle: 0,
+    petalDissolveProgress: 0,
+    petalReturnOpacity: 1,
   };
 }
 
@@ -441,6 +443,8 @@ function RuntimeController({ motionRef, runtimeRef }) {
     );
     runtime.open = damp(runtime.open, motion.open, 8, delta);
     runtime.settle = damp(runtime.settle, motion.settle, 7, delta);
+    runtime.petalDissolveProgress = motion.petalDissolveProgress;
+    runtime.petalReturnOpacity = motion.petalReturnOpacity;
 
     const stillMoving =
       Math.abs(runtime.pointerX - motion.pointerX) > 0.0005 ||

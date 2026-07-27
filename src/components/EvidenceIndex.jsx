@@ -197,6 +197,9 @@ function UtilityHeader({ professionalLinks }) {
         NTK
       </a>
       <nav aria-label="Portfolio">
+        {import.meta.env.DEV && (
+          <a href="/?preview=dark-pool">Dark pool</a>
+        )}
         <a href="#evidence" aria-current="page">Evidence</a>
         <a href="#evidence-ledger">Evidence records</a>
         <a href="#evidence-professional-links">Contact</a>

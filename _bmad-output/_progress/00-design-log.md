@@ -21,7 +21,7 @@
 
 | Task | Started | Agent |
 | --- | --- | --- |
-| No active work order — petal animation will be scoped in a new session | — | — |
+| No active implementation work order — six-phase petal spiral-and-burst plan is ready; Phase 3 requires user review | — | — |
 
 ---
 
@@ -151,10 +151,21 @@
 | 2026-07-18 | Accept and close WO-D2C Problem 3 after reviewing the light pearl, contact shadow, and wave-deformed teal reflection; keep Lotus Hub implementation and the wider work-order boundary separate | User acceptance | User, Codex |
 | 2026-07-18 | Accept and close WO-D2C, mark Dark Pool Discovery built, and authorize WO-D2D Lotus Hub implementation from the approved 05.2 plan; preserve the accepted water, light pearl, Evidence fallback, single-canvas boundary, and 90-degree activated camera | User `C` approval after the WO-D2D environment baseline | User, Codex |
 | 2026-07-18 | Accept and close WO-D2D after the restored ten-petal closed Lotus, aligned equal-weight open Hub, and direct-hit hover ownership passed user review; mark Lotus Hub built and defer petal-animation expansion to a separately scoped new session | User acceptance after rendered-browser corrections | User, Codex |
+| 2026-07-27 | Plan the selected-petal material transition as six bounded phases: capture, preserved tip-to-base disassembly, provisional 60-degree tilted 3D spiral, center convergence, broad four-lobe burst, and a separate clean handoff; use targeted phase tests only, stop after the Phase 3 browser preview for user review, and leave CV/information formation to a later work order | User storyboard and follow-up direction, live browser/source audit, and WDS Evolution planning | User, Codex |
 
 ---
 
 ## Progress
+
+### 2026-07-27 — Petal spiral-and-burst planning complete; implementation not started
+
+**Plan:** The resumable execution plan is [`implementation-artifacts/petal-spiral-burst/00-master-plan.md`](../implementation-artifacts/petal-spiral-burst/00-master-plan.md), with one linked file for each of six phases.
+
+**Direction:** Preserve the accepted selected-petal tip-to-base disassembly, then carry the same GPU-batched fragments into a provisional upper-right `60°` three-dimensional spiral whose outer portion stretches toward the viewer, a bounded center convergence, and a broad explosion with four stronger cardinal lobes. Phase 6 remains separate because it owns one-time handoff, stillness, cleanup, development replay, and the seam for later CV/information formation.
+
+**Execution boundary:** No animation source was changed by this planning task. Implementation must begin in a fresh session, use only the targeted tests named by each phase, preserve the accepted Dark Pool/Hub/Evidence/one-Canvas contracts, and stop immediately after the Phase 3 browser evidence package for user review. The later CV or personal-information formation remains out of scope.
+
+**Workflow note:** The user authorized extensive planning while absent, so WDS Evolution analysis and implementation planning were completed without intermediate menu pauses. The workflow stops before implementation. No branch, dependency, test run, or commit was created.
 
 ### 2026-07-18 — Phase 5: WO-D2D accepted; Lotus Hub built
 

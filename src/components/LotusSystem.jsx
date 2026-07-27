@@ -1,114 +1,89 @@
 import { useEffect, useMemo, useRef } from "react";
-import { useFrame, useThree } from "@react-three/fiber";
+import { useFrame, useLoader, useThree } from "@react-three/fiber";
 import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { DARK_POOL_PHASE } from "../darkPoolRuntime.js";
+import {
+  configureLotusPetalDissolveMaterial,
+  createLotusPetalParticleGeometry,
+  createLotusPetalParticleMaterial,
+  disposeLotusPetalParticles,
+  setLotusPetalDissolveProgress,
+} from "../lotusPetalParticles.js";
+import lotusPetalModelsUrl from "../../lotus_petals.web.glb?url";
 
 const clamp = THREE.MathUtils.clamp;
 const damp = THREE.MathUtils.damp;
 const smoothstep = THREE.MathUtils.smoothstep;
-const AVAILABLE_COLOR = new THREE.Color("#82b9ad");
-const RETRIEVED_COLOR = new THREE.Color("#dce9e4");
+const AVAILABLE_COLOR = new THREE.Color("#fff7f9");
+const RETRIEVED_COLOR = new THREE.Color("#e7f4ef");
 const NO_RAYCAST = () => null;
 const PETAL_RAYCAST = THREE.Mesh.prototype.raycast;
+const PETAL_MODEL_NODE_NAME = "lotus_model";
+const BUD_PETAL_MODEL_NODE_NAME = "lotus_bud_model";
+const PETAL_MODEL_MATERIAL_NAME = "Material.001";
+const PETAL_TARGET_LENGTH = 1.72;
+const CLOSED_DESTINATION_SCALE = 0.92;
+const CLOSED_PETAL_WIDTH_SCALE = 1.32;
+const CLOSED_PETAL_DEPTH_SCALE = 0.45;
+const CLOSED_PETAL_ROTATION = -0.12;
 
 const ORIGINAL_CLOSED_LOTUS_SHELL = Object.freeze([
   ...Array.from({ length: 5 }, (_, index) => ({
     id: `outer-${index}`,
-    angle: (index / 5) * Math.PI * 2,
-    scale: 1,
-    openAngle: 1.12,
+    angle: ((index + 1 / 3) / 5) * Math.PI * 2,
+    scale: 0.94,
+    openAngle: 0.98,
     delay: index * 0.035,
-    color: "#82b9ad",
+    color: "#fffdfd",
   })),
   ...Array.from({ length: 5 }, (_, index) => ({
     id: `inner-${index}`,
-    angle: ((index + 0.5) / 5) * Math.PI * 2,
-    scale: 0.76,
-    openAngle: 0.82,
+    angle: ((index + 2 / 3) / 5) * Math.PI * 2,
+    scale: 0.7,
+    openAngle: 0.72,
     delay: 0.12 + index * 0.028,
-    color: "#b7d5cc",
+    color: "#fff8fb",
   })),
 ]);
 
-function createPetalGeometry() {
-  const lengthSegments = 18;
-  const widthSegments = 6;
-  const positions = [];
-  const indices = [];
-  const uvs = [];
-
-  for (let row = 0; row <= lengthSegments; row += 1) {
-    const v = row / lengthSegments;
-    const width = Math.pow(Math.sin(Math.PI * v), 0.72) * 0.62;
-    const length = v * 1.72;
-    const tipCurl = v * v * 0.18;
-
-    for (let column = 0; column <= widthSegments; column += 1) {
-      const u = (column / widthSegments) * 2 - 1;
-      const rib = 1 - u * u;
-      positions.push(
-        u * width,
-        length,
-        rib * Math.sin(Math.PI * v) * 0.18 + tipCurl,
-      );
-      uvs.push(column / widthSegments, v);
-    }
+function createModelPetalGeometry(
+  sourceMesh,
+  { geometryName, nodeName, rotationX = 0 },
+) {
+  if (!sourceMesh?.isMesh || !sourceMesh.geometry?.isBufferGeometry) {
+    throw new Error(
+      `Lotus petal model is missing mesh "${nodeName}".`,
+    );
   }
 
-  const stride = widthSegments + 1;
-  for (let row = 0; row < lengthSegments; row += 1) {
-    for (let column = 0; column < widthSegments; column += 1) {
-      const a = row * stride + column;
-      const b = a + 1;
-      const c = a + stride;
-      const d = c + 1;
-      indices.push(a, c, b, b, c, d);
-    }
+  sourceMesh.updateWorldMatrix(true, false);
+  const geometry = sourceMesh.geometry.clone();
+  geometry.applyMatrix4(sourceMesh.matrixWorld);
+  if (rotationX !== 0) {
+    geometry.applyMatrix4(
+      new THREE.Matrix4().makeRotationX(rotationX),
+    );
+  }
+  geometry.computeBoundingBox();
+
+  const modelSize = geometry.boundingBox.getSize(new THREE.Vector3());
+  if (!Number.isFinite(modelSize.y) || modelSize.y <= 0) {
+    geometry.dispose();
+    throw new Error("Lotus petal model has an invalid length.");
   }
 
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute(
-    "position",
-    new THREE.Float32BufferAttribute(positions, 3),
-  );
-  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
+  const modelScale = PETAL_TARGET_LENGTH / modelSize.y;
+  geometry.scale(modelScale, modelScale, modelScale);
+  geometry.computeBoundingBox();
+  geometry.translate(0, -geometry.boundingBox.min.y, 0);
+  geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
+  geometry.name = geometryName;
   return geometry;
 }
 
-function createPetalFibreGeometry() {
-  const lengthSegments = 18;
-  const positions = [];
-
-  [-0.42, 0, 0.42].forEach((u) => {
-    for (let row = 0; row < lengthSegments; row += 1) {
-      [row / lengthSegments, (row + 1) / lengthSegments].forEach(
-        (v) => {
-          const width =
-            Math.pow(Math.sin(Math.PI * v), 0.72) * 0.62;
-          const rib = 1 - u * u;
-          positions.push(
-            u * width,
-            v * 1.72,
-            rib * Math.sin(Math.PI * v) * 0.18 +
-              v * v * 0.18 +
-              0.008,
-          );
-        },
-      );
-    }
-  });
-
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute(
-    "position",
-    new THREE.Float32BufferAttribute(positions, 3),
-  );
-  geometry.computeBoundingSphere();
-  return geometry;
-}
+useLoader.preload(GLTFLoader, lotusPetalModelsUrl);
 
 function dampFeedback(feedback, key, target, smoothing, delta) {
   feedback[key] = damp(feedback[key], target, smoothing, delta);
@@ -131,34 +106,63 @@ export default function LotusSystem({
   const closedShellRef = useRef(null);
   const closedPetalRefs = useRef([]);
   const closedPetalMaterialRefs = useRef([]);
-  const closedEdgeMaterialRefs = useRef([]);
   const coreRef = useRef(null);
   const hitRef = useRef(null);
   const rootRefs = useRef([]);
   const petalRefs = useRef([]);
   const feedbackRefs = useRef([]);
   const petalMaterialRefs = useRef([]);
-  const edgeMaterialRefs = useRef([]);
-  const fibreMaterialRefs = useRef([]);
   const focusMaterialRefs = useRef([]);
+  const particleRootRef = useRef(null);
   const invalidate = useThree((state) => state.invalidate);
-  const petalGeometry = useMemo(() => createPetalGeometry(), []);
-  const petalEdgeGeometry = useMemo(
-    () => new THREE.EdgesGeometry(petalGeometry, 28),
+  const petalModels = useLoader(GLTFLoader, lotusPetalModelsUrl);
+  const petalModelNode = petalModels.nodes[PETAL_MODEL_NODE_NAME];
+  const petalSourceMaterial =
+    petalModels.materials[PETAL_MODEL_MATERIAL_NAME] ??
+    petalModelNode?.material;
+  const petalTexture = petalSourceMaterial?.map ?? null;
+  const budPetalModelNode =
+    petalModels.nodes[BUD_PETAL_MODEL_NODE_NAME];
+  const petalGeometry = useMemo(
+    () =>
+      createModelPetalGeometry(petalModelNode, {
+        geometryName: "lotus-destination-petal-geometry",
+        nodeName: PETAL_MODEL_NODE_NAME,
+      }),
+    [petalModelNode],
+  );
+  const budPetalGeometry = useMemo(
+    () =>
+      createModelPetalGeometry(budPetalModelNode, {
+        geometryName: "lotus-bud-petal-geometry",
+        nodeName: BUD_PETAL_MODEL_NODE_NAME,
+      }),
+    [budPetalModelNode],
+  );
+  const particleGeometry = useMemo(
+    () => createLotusPetalParticleGeometry(petalGeometry),
     [petalGeometry],
   );
-  const petalFibreGeometry = useMemo(
-    () => createPetalFibreGeometry(),
-    [],
+  const particleMaterial = useMemo(
+    () => createLotusPetalParticleMaterial(petalTexture),
+    [petalTexture],
   );
 
   useEffect(
     () => () => {
-      petalEdgeGeometry.dispose();
-      petalFibreGeometry.dispose();
+      disposeLotusPetalParticles(
+        particleGeometry,
+        particleMaterial,
+      );
+      budPetalGeometry.dispose();
       petalGeometry.dispose();
     },
-    [petalEdgeGeometry, petalFibreGeometry, petalGeometry],
+    [
+      budPetalGeometry,
+      petalGeometry,
+      particleGeometry,
+      particleMaterial,
+    ],
   );
 
   useFrame((_, rawDelta) => {
@@ -204,18 +208,12 @@ export default function LotusSystem({
       ),
     );
 
-    const closedShellVisibility =
-      1 - smoothstep(runtime.open, 0.35, 0.88);
     const hubVisibility = smoothstep(runtime.open, 0.38, 0.95);
-    if (closedShellRef.current) {
-      closedShellRef.current.visible = closedShellVisibility > 0.001;
-    }
 
     ORIGINAL_CLOSED_LOTUS_SHELL.forEach((config, index) => {
       const petal = closedPetalRefs.current[index];
       const material = closedPetalMaterialRefs.current[index];
-      const edgeMaterial = closedEdgeMaterialRefs.current[index];
-      if (!petal || !material || !edgeMaterial) {
+      if (!petal || !material) {
         return;
       }
 
@@ -224,10 +222,23 @@ export default function LotusSystem({
         config.delay,
         Math.min(1, config.delay + 0.72),
       );
-      const targetRotation =
-        0.08 + config.openAngle * localShellOpen;
+      const targetRotation = THREE.MathUtils.lerp(
+        CLOSED_PETAL_ROTATION,
+        0.08 + config.openAngle,
+        localShellOpen,
+      );
       const targetScale =
         config.scale * (1 + prominence * 0.018);
+      const targetWidthScale = THREE.MathUtils.lerp(
+        CLOSED_PETAL_WIDTH_SCALE,
+        1,
+        localShellOpen,
+      );
+      const targetDepthScale = THREE.MathUtils.lerp(
+        CLOSED_PETAL_DEPTH_SCALE,
+        1,
+        localShellOpen,
+      );
 
       petal.rotation.x = damp(
         petal.rotation.x,
@@ -242,48 +253,50 @@ export default function LotusSystem({
         8,
         delta,
       );
-      petal.scale.setScalar(
-        damp(petal.scale.x, targetScale, 8, delta),
+      petal.scale.set(
+        damp(
+          petal.scale.x,
+          targetScale * targetWidthScale,
+          8,
+          delta,
+        ),
+        damp(petal.scale.y, targetScale, 8, delta),
+        damp(
+          petal.scale.z,
+          targetScale * targetDepthScale,
+          8,
+          delta,
+        ),
       );
 
-      material.opacity =
-        (0.2 +
-          prominence * 0.34 +
-          runtime.open * 0.24) *
-        closedShellVisibility;
       material.emissiveIntensity =
         0.06 +
         prominence * 0.72 +
         runtime.settle * 0.16;
       material.roughness = 0.6 - prominence * 0.16;
-      edgeMaterial.opacity =
-        (0.04 +
-          runtime.intent * 0.78 +
-          runtime.cue * 0.16 +
-          runtime.open * 0.12) *
-        closedShellVisibility;
     });
 
     const localOpen = smoothstep(runtime.open, 0, 0.82);
+    const petalDissolveProgress =
+      phase === DARK_POOL_PHASE.HUB_TRANSITION_BUSY
+        ? Math.max(runtime.petalDissolveProgress ?? 0, 0)
+        : 0;
+    const petalReturnOpacity =
+      phase === DARK_POOL_PHASE.HUB_TRANSITION_BUSY
+        ? clamp(runtime.petalReturnOpacity ?? 1, 0, 1)
+        : 1;
 
     const interactive = phase === DARK_POOL_PHASE.HUB_READY;
     let feedbackMoving = false;
+    let selectedPetal = null;
+    let selectedPetalMaterial = null;
 
     layout.petals.forEach((config, index) => {
       const root = rootRefs.current[index];
       const petal = petalRefs.current[index];
       const material = petalMaterialRefs.current[index];
-      const edgeMaterial = edgeMaterialRefs.current[index];
-      const fibreMaterial = fibreMaterialRefs.current[index];
       const focusMaterial = focusMaterialRefs.current[index];
-      if (
-        !root ||
-        !petal ||
-        !material ||
-        !edgeMaterial ||
-        !fibreMaterial ||
-        !focusMaterial
-      ) {
+      if (!root || !petal || !material || !focusMaterial) {
         return;
       }
 
@@ -312,6 +325,12 @@ export default function LotusSystem({
       const quiet =
         phase === DARK_POOL_PHASE.HUB_TRANSITION_BUSY &&
         selectedId !== config.id;
+
+      petal.visible = true;
+      if (selected) {
+        selectedPetal = petal;
+        selectedPetalMaterial = material;
+      }
 
       feedbackMoving =
         dampFeedback(feedback, "hover", hovered ? 1 : 0, 16, delta) ||
@@ -368,65 +387,84 @@ export default function LotusSystem({
         delta,
       );
 
-      petal.rotation.x = damp(
-        petal.rotation.x,
-        THREE.MathUtils.lerp(
-          config.closed.rotationX,
-          config.open.rotationX,
-          localOpen,
-        ) +
-          feedback.retrieved * 0.035 +
-          feedback.focus * 0.012 -
-          feedback.press * 0.035 -
-          feedback.selected * 0.075,
-        8,
-        delta,
-      );
-      petal.position.y = damp(
-        petal.position.y,
-        localOpen * 0.025 +
-          feedback.hover * 0.035 +
-          feedback.focus * 0.065 +
-          feedback.retrieved * 0.025 -
-          feedback.press * 0.02 -
-          feedback.selected * 0.035,
-        12,
-        delta,
-      );
-      petal.scale.setScalar(
-        damp(
-          petal.scale.x,
-          config.scale *
-            (1 +
-              prominence * 0.018 +
-              feedback.hover * 0.025 +
-              feedback.focus * 0.045 -
-              feedback.press * 0.035 -
-              feedback.selected * 0.055),
+      if (!selected) {
+        petal.rotation.x = damp(
+          petal.rotation.x,
+          THREE.MathUtils.lerp(
+            CLOSED_PETAL_ROTATION,
+            config.open.rotationX,
+            localOpen,
+          ) +
+            feedback.retrieved * 0.035 +
+            feedback.focus * 0.012 -
+            feedback.press * 0.035,
+          8,
+          delta,
+        );
+        petal.position.y = damp(
+          petal.position.y,
+          localOpen * 0.025 +
+            feedback.hover * 0.035 +
+            feedback.focus * 0.065 +
+            feedback.retrieved * 0.025 -
+            feedback.press * 0.02,
           12,
           delta,
-        ),
-      );
+        );
+        petal.position.z = damp(
+          petal.position.z,
+          0,
+          12,
+          delta,
+        );
+        const targetPetalScale =
+          config.scale *
+          THREE.MathUtils.lerp(
+            CLOSED_DESTINATION_SCALE,
+            1,
+            localOpen,
+          ) *
+          (1 +
+            prominence * 0.018 +
+            feedback.hover * 0.025 +
+            feedback.focus * 0.045 -
+            feedback.press * 0.035);
+        const targetPetalWidthScale = THREE.MathUtils.lerp(
+          CLOSED_PETAL_WIDTH_SCALE,
+          1,
+          localOpen,
+        );
+        const targetPetalDepthScale = THREE.MathUtils.lerp(
+          CLOSED_PETAL_DEPTH_SCALE,
+          1,
+          localOpen,
+        );
+        petal.scale.set(
+          damp(
+            petal.scale.x,
+            targetPetalScale * targetPetalWidthScale,
+            12,
+            delta,
+          ),
+          damp(petal.scale.y, targetPetalScale, 12, delta),
+          damp(
+            petal.scale.z,
+            targetPetalScale * targetPetalDepthScale,
+            12,
+            delta,
+          ),
+        );
+      }
 
       material.color
         .copy(AVAILABLE_COLOR)
         .lerp(RETRIEVED_COLOR, feedback.retrieved);
-      material.opacity =
-        clamp(
-          0.2 +
-            prominence * 0.34 +
-            runtime.open * 0.24 +
-            feedback.retrieved * 0.16 -
-            feedback.quiet * 0.08,
-          0,
-          1,
-        ) * hubVisibility;
       material.emissiveIntensity =
         0.06 +
         prominence * 0.72 +
         runtime.settle * 0.16 +
-        feedback.hover * 0.22 +
-        feedback.focus * 0.34 +
+        feedback.hover * 0.42 +
+        feedback.focus * 0.55 +
         feedback.retrieved * 0.42 +
         feedback.selected * 0.28 -
         feedback.quiet * 0.08;
@@ -435,37 +473,50 @@ export default function LotusSystem({
         prominence * 0.16 -
         feedback.focus * 0.08 -
         feedback.retrieved * 0.1;
-      edgeMaterial.opacity =
-        clamp(
-          0.04 +
-            runtime.intent * 0.78 +
-            runtime.cue * 0.16 +
-            runtime.open * 0.12 +
-            feedback.hover * 0.24 +
-            feedback.focus * 0.34 +
-            feedback.retrieved * 0.2 +
-            feedback.selected * 0.34,
-          0,
-          1,
-        ) * hubVisibility;
+      setLotusPetalDissolveProgress(
+        material,
+        selected ? petalDissolveProgress : 0,
+      );
+      setLotusPetalDissolveProgress(
+        focusMaterial,
+        selected ? petalDissolveProgress : 0,
+      );
+      material.opacity = selected ? petalReturnOpacity : 1;
+      material.depthWrite =
+        !selected || petalReturnOpacity >= 0.999;
       focusMaterial.opacity =
         clamp(
           feedback.focus * 0.9 + feedback.selected * 0.56,
           0,
           1,
-        ) * hubVisibility;
-      fibreMaterial.opacity =
-        clamp(
-          0.025 +
-            feedback.hover * 0.28 +
-            feedback.focus * 0.56 +
-            feedback.retrieved * 0.72 +
-            feedback.selected * 0.38 -
-            feedback.quiet * 0.02,
-          0,
-          1,
-        ) * hubVisibility;
+        ) *
+        hubVisibility *
+        (selected ? petalReturnOpacity : 1);
     });
+
+    const particleRoot = particleRootRef.current;
+    const particlesActive =
+      petalDissolveProgress > 0.0001 &&
+      selectedPetal !== null &&
+      particleRoot !== null;
+
+    if (particleRoot && selectedPetal && selectedPetalMaterial) {
+      particleRoot.visible = particlesActive;
+      particleRoot.position.copy(selectedPetal.position);
+      particleRoot.rotation.copy(selectedPetal.rotation);
+      particleRoot.scale.copy(selectedPetal.scale);
+
+      particleMaterial.uniforms.uColor.value.copy(
+        selectedPetalMaterial.color,
+      );
+      particleMaterial.uniforms.uEmissive.value =
+        selectedPetalMaterial.emissiveIntensity;
+      particleMaterial.uniforms.uProgress.value =
+        petalDissolveProgress;
+    } else if (particleRoot) {
+      particleRoot.visible = false;
+      particleMaterial.uniforms.uProgress.value = 0;
+    }
 
     if (feedbackMoving) {
       invalidate();
@@ -506,6 +557,23 @@ export default function LotusSystem({
     interactionRef.current[field] = destinationId;
     invalidate();
   };
+  const blockDecorativePointer = (event) => {
+    if (!interactive) {
+      return;
+    }
+
+    event.stopPropagation();
+    const interaction = interactionRef?.current;
+    if (
+      interaction &&
+      (interaction.hoveredId !== null ||
+        interaction.pressedId !== null)
+    ) {
+      interaction.hoveredId = null;
+      interaction.pressedId = null;
+      invalidate();
+    }
+  };
 
   return (
     <group ref={groupRef} position={[0, -0.64, 0]} scale={0.88}>
@@ -523,40 +591,36 @@ export default function LotusSystem({
                 closedPetalRefs.current[index] = node;
               }}
               name={`lotus-closed-petal:${config.id}`}
-              raycast={NO_RAYCAST}
-              rotation={[0.08, 0, 0]}
-              scale={config.scale}
+              raycast={interactive ? PETAL_RAYCAST : NO_RAYCAST}
+              rotation={[CLOSED_PETAL_ROTATION, 0, 0]}
+              scale={[
+                config.scale * CLOSED_PETAL_WIDTH_SCALE,
+                config.scale,
+                config.scale * CLOSED_PETAL_DEPTH_SCALE,
+              ]}
+              onPointerOver={blockDecorativePointer}
+              onPointerMove={blockDecorativePointer}
+              onPointerDown={blockDecorativePointer}
+              onPointerUp={blockDecorativePointer}
+              onClick={blockDecorativePointer}
             >
-              <primitive object={petalGeometry} attach="geometry" />
+              <primitive
+                object={budPetalGeometry}
+                attach="geometry"
+              />
               <meshStandardMaterial
                 ref={(node) => {
                   closedPetalMaterialRefs.current[index] = node;
                 }}
                 color={config.color}
-                emissive="#6ac6bb"
+                map={petalTexture}
+                emissive="#fff0f4"
+                emissiveMap={petalTexture}
                 emissiveIntensity={0.06}
-                transparent
-                opacity={0.2}
                 roughness={0.6}
-                metalness={0.04}
+                metalness={0}
                 side={THREE.DoubleSide}
-                depthWrite={false}
               />
-              <lineSegments raycast={NO_RAYCAST}>
-                <primitive
-                  object={petalEdgeGeometry}
-                  attach="geometry"
-                />
-                <lineBasicMaterial
-                  ref={(node) => {
-                    closedEdgeMaterialRefs.current[index] = node;
-                  }}
-                  color="#e8efe9"
-                  transparent
-                  opacity={0.04}
-                  depthWrite={false}
-                />
-              </lineSegments>
             </mesh>
           </group>
         ))}
@@ -577,8 +641,16 @@ export default function LotusSystem({
             }}
             name={`lotus-petal:${config.id}`}
             raycast={interactive ? PETAL_RAYCAST : NO_RAYCAST}
-            rotation={[config.closed.rotationX, 0, 0]}
-            scale={config.scale}
+            rotation={[CLOSED_PETAL_ROTATION, 0, 0]}
+            scale={[
+              config.scale *
+                CLOSED_DESTINATION_SCALE *
+                CLOSED_PETAL_WIDTH_SCALE,
+              config.scale * CLOSED_DESTINATION_SCALE,
+              config.scale *
+                CLOSED_DESTINATION_SCALE *
+                CLOSED_PETAL_DEPTH_SCALE,
+            ]}
             onPointerOver={(event) => {
               if (!interactive) {
                 return;
@@ -626,57 +698,64 @@ export default function LotusSystem({
             <meshStandardMaterial
               ref={(node) => {
                 petalMaterialRefs.current[index] = node;
+                if (node) {
+                  configureLotusPetalDissolveMaterial(
+                    node,
+                    petalGeometry.boundingBox,
+                  );
+                }
               }}
-              color="#82b9ad"
-              emissive="#6ac6bb"
+              color="#fff7f9"
+              map={petalTexture}
+              emissive="#fff0f4"
+              emissiveMap={petalTexture}
               emissiveIntensity={0.06}
-              transparent
-              opacity={0}
               roughness={0.6}
-              metalness={0.04}
+              metalness={0}
               side={THREE.DoubleSide}
-              depthWrite={false}
+              transparent
             />
-            <lineSegments raycast={NO_RAYCAST}>
-              <primitive object={petalEdgeGeometry} attach="geometry" />
-              <lineBasicMaterial
-                ref={(node) => {
-                  edgeMaterialRefs.current[index] = node;
-                }}
-                color="#e8efe9"
-                transparent
-                opacity={0}
-                depthWrite={false}
-              />
-            </lineSegments>
-            <lineSegments
+            <mesh
               raycast={NO_RAYCAST}
-              scale={[1.025, 1.01, 1.025]}
+              renderOrder={-1}
+              scale={[1.025, 1.012, 1.025]}
             >
-              <primitive object={petalEdgeGeometry} attach="geometry" />
-              <lineBasicMaterial
+              <primitive object={petalGeometry} attach="geometry" />
+              <meshBasicMaterial
                 ref={(node) => {
                   focusMaterialRefs.current[index] = node;
+                  if (node) {
+                    configureLotusPetalDissolveMaterial(
+                      node,
+                      petalGeometry.boundingBox,
+                    );
+                  }
                 }}
                 color="#e4ff6f"
+                side={THREE.BackSide}
                 transparent
                 opacity={0}
                 depthWrite={false}
+                toneMapped={false}
               />
-            </lineSegments>
-            <lineSegments raycast={NO_RAYCAST}>
-              <primitive object={petalFibreGeometry} attach="geometry" />
-              <lineBasicMaterial
-                ref={(node) => {
-                  fibreMaterialRefs.current[index] = node;
-                }}
-                color="#effffb"
-                transparent
-                opacity={0}
-                depthWrite={false}
-              />
-            </lineSegments>
+            </mesh>
           </mesh>
+          {selectedId === config.id ? (
+            <group
+              ref={particleRootRef}
+              name={`lotus-petal-particles:${config.id}`}
+              visible={false}
+              dispose={null}
+            >
+              <mesh
+                name={`lotus-petal-particle-cloud:${config.id}`}
+                geometry={particleGeometry}
+                material={particleMaterial}
+                raycast={NO_RAYCAST}
+                frustumCulled={false}
+              />
+            </group>
+          ) : null}
         </group>
       ))}
 
