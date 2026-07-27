@@ -4,3 +4,13 @@ tmp/
 *.log
 .DS_Store
 
+_bmad-output
+_bmad
+.codex
+.agents
+.playwright-cli
+.uv-cache
+design-artifacts
+progress/
+LocalLow
+.cache/vite/

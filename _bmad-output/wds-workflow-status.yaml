@@ -22,11 +22,7 @@ contract:
     - specs/spec-hero-signal-system/experience-rules.md
 
 routing:
-  current: trigger_mapping_from_existing_documents
+  current: agentic_development
   next:
-    - simplified_project_brief
-    - trigger_mapping_from_existing_documents
-    - ux_scenarios
-    - ux_design_vertical_slice
     - agentic_development
   phase_8_usage: post_launch_incremental_improvements_only

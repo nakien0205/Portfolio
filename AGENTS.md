@@ -18,9 +18,15 @@ The previous Framer replacement experiment and its narrative are retired. Do not
 
 Preserve the parts of the current portfolio the user likes. Improve it through focused motion direction and interaction craft, not an unrequested redesign.
 
+## Platform priority
+
+This entire portfolio project is desktop-first. Prioritize desktop browsers for product decisions, visual design, layout, interaction, implementation, performance tuning, and verification. A separate project owns the dedicated mobile experience.
+
+Keep mobile support here minimal but usable: preserve readable content, working navigation, and the lightweight Evidence Index fallback. Do not spend this project's design or engineering budget on mobile parity, mobile-specific polish, touch-specific cinematic behavior, or alternate mobile implementations unless the user explicitly reopens that scope. On touch, narrow, reduced-motion, or unsupported devices, prefer the Evidence Index instead of mounting the cinematic route. Do not remove mobile access to the portfolio's essential evidence.
+
 ## Browser-output-first rule
 
-Treat the rendered Vite application in a real browser as the primary evidence for visual and motion decisions. Before adding or expanding an effect, run the current site and inspect the relevant interaction at desktop and mobile sizes. Optimize the actual browser result—including responsiveness, input behavior, accessibility, and performance—before increasing visual complexity. Code complexity, a successful build, or a canvas screenshot alone does not prove that an effect works well. When implementation assumptions conflict with direct browser evidence, the browser evidence wins.
+Treat the rendered Vite application in a real browser as the primary evidence for visual and motion decisions. Before adding or expanding an effect, run the current site and inspect the relevant interaction at a representative desktop size. Check the minimal mobile or unsupported-device fallback only when a change can affect its content, navigation, layout safety, or routing boundary. Optimize the actual desktop browser result—including fine-pointer input, accessibility, and performance—before increasing visual complexity. Code complexity, a successful build, or a canvas screenshot alone does not prove that an effect works well. When implementation assumptions conflict with direct browser evidence, the browser evidence wins.
 
 ## Two-person direction model
 
@@ -46,13 +52,13 @@ Neither role replaces the other. Codex must not invent the user's taste, and the
 
 ## Preference-driven workflow
 
-1. Inspect the current experience at desktop and mobile sizes.
+1. Inspect the current experience at a representative desktop size.
 2. Identify one weak or missing interaction moment using direct evidence.
 3. Present two or three meaningfully different directions in plain language. Include the expected feeling, technical cost, performance risk, and what existing behaviour each option replaces.
 4. Wait for the user to select or reshape the direction when the choice materially affects the result.
-5. Write a small motion specification before coding: purpose, trigger, sequence, affected elements, response to user input, static end state, touch behaviour, reduced-motion behaviour, performance budget, and removal plan.
+5. Write a small motion specification before coding: purpose, trigger, sequence, affected elements, response to desktop input, static end state, reduced-motion and unsupported-device fallback, performance budget, and removal plan.
 6. Implement one bounded signature pass.
-7. Run the build and inspect the result in a real browser at desktop and mobile widths.
+7. Run the build and inspect the result in a real browser at a desktop width; check the minimal mobile fallback separately only when the change can affect it.
 8. Show evidence and ask what feels right or wrong. Translate that preference into the next pass.
 9. Remove rejected experiments and record the accepted interaction rules before moving to another area.
 
@@ -78,11 +84,11 @@ Do not claim that visual complexity proves quality or months of work. The curren
 - Avoid repeated fade-up reveals, generic parallax, cursor blobs, card tilts, decorative particles, random text scrambling, scroll hijacking, and long sequences that delay the work.
 - Never add an effect only because it appeared on a reference site.
 - Keep text, navigation, links, and project evidence usable without animation.
-- Hover cannot carry essential information; provide a touch equivalent when the interaction matters.
+- Hover cannot carry essential portfolio information; keep the Evidence Index complete for devices that do not mount the desktop cinematic route.
 - Respect `prefers-reduced-motion` with a deliberately composed state, not a broken animation with near-zero duration.
 - Prefer transforms and opacity, avoid layout thrashing, clean up GSAP and event listeners, and keep React state out of animation frames.
 - Reuse the existing GSAP and React Three Fiber stack unless a different dependency solves a demonstrated need.
-- Keep one primary real-time canvas at most and provide a low-cost mobile path.
+- Keep one primary real-time canvas at most; the low-cost mobile path is the Evidence Index, not a second cinematic implementation.
 - Treat reference work as evidence of principles, never as assets, layouts, or choreography to copy.
 
 ## Completion gate
@@ -91,8 +97,11 @@ A motion pass is complete only when:
 
 - the existing build succeeds;
 - the changed interaction was inspected in a real browser;
-- desktop and mobile behaviour were checked;
-- keyboard, touch, and reduced-motion behaviour were considered in proportion to the change;
+- desktop behaviour was checked;
+- keyboard and reduced-motion behaviour were considered in proportion to the change, and the Evidence fallback was checked when the routing boundary could be affected;
 - console errors, stale triggers, clipped content, and duplicate listeners or canvases were checked;
 - the result improves the chosen feeling without weakening readability or project evidence;
 - verification and remaining limitations are reported honestly.
+
+## Others
+- Vite’s generated cache permissions bypass: `npm run build -- --configLoader runner` or `npm run dev -- --configLoader runner`

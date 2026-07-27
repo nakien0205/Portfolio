@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
+import "./styles.css";
 
 const SignalScene = lazy(() => import("./components/SignalScene"));
 
@@ -476,6 +477,7 @@ export default function App() {
 
   return (
     <div ref={root} id="top" className="app-shell">
+      <a className="skip-link" href="#selected-work">Skip to selected work</a>
       <Navigation />
       <div className="progress-rail" aria-hidden="true"><span className="progress-fill" /></div>
 
