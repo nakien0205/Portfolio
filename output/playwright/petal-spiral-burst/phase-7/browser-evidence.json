@@ -1,0 +1,102 @@
+{
+  "viewport": {
+    "width": 1920,
+    "height": 936
+  },
+  "staticCaptures": [
+    {
+      "path": "01-selected-lead.png",
+      "escapeProgress": 0.25,
+      "selectedLeadCount": 3200,
+      "stormLayersVisible": []
+    },
+    {
+      "path": "02-far-layer.png",
+      "stormProgress": 0.75,
+      "stormLayersVisible": [
+        "far"
+      ]
+    },
+    {
+      "path": "03-far-middle-layers.png",
+      "stormProgress": 0.82,
+      "stormLayersVisible": [
+        "far",
+        "middle"
+      ]
+    },
+    {
+      "path": "04-all-layers.png",
+      "stormProgress": 0.9,
+      "stormLayersVisible": [
+        "far",
+        "middle",
+        "foreground"
+      ]
+    },
+    {
+      "path": "05-pre-retirement.png",
+      "stormProgress": 0.999,
+      "sceneRetired": false,
+      "stageOccluded": true
+    },
+    {
+      "path": "06-post-retirement.png",
+      "stormProgress": 1,
+      "sceneRetired": true,
+      "stageOccluded": true
+    },
+    {
+      "path": "07-evidence-exit.png",
+      "href": "http://127.0.0.1:5177/#evidence",
+      "canvasCount": 0
+    }
+  ],
+  "recording": {
+    "mimeType": "video/webm;codecs=vp9",
+    "startedState": "recording",
+    "finalState": "inactive",
+    "canvas": [
+      1920,
+      936
+    ],
+    "bytes": 14655508,
+    "path": "08-normal-speed-selection-to-hold.webm"
+  },
+  "frameIntervals": {
+    "count": 1260,
+    "median": 5.599999999999454,
+    "p95": 5.699999999999818,
+    "worst": 6,
+    "longestConsecutiveOver50": 0
+  },
+  "review": {
+    "transitionId": "petal-transition-1",
+    "selectedId": "preview-odd-a",
+    "phase": "storm-covered",
+    "captureProgress": 1,
+    "dissolveProgress": 1,
+    "escapeProgress": 1,
+    "stormProgress": 1,
+    "coverProgress": 1,
+    "finishProgress": 0,
+    "instanceCounts": {
+      "far": 3200,
+      "middle": 2400,
+      "foreground": 800
+    },
+    "layerVisibility": {
+      "far": true,
+      "middle": true,
+      "foreground": true
+    },
+    "sceneRetired": true,
+    "paused": true
+  },
+  "canvasCount": 1,
+  "legacyFloodDomCount": 0,
+  "legacyFloodImageLoads": 0,
+  "lotusControlCount": 5,
+  "tabbableLotusControlCount": 0,
+  "consoleErrors": []
+}

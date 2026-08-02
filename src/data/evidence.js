@@ -699,11 +699,12 @@ export const evidenceIndex = deepFreeze({
       id: "cv",
       label: "CV",
       type: "download",
-      status: "blocked",
+      href: "/assets/Nguyen-Trung-Kien-CV.pdf",
+      status: "self-reported",
       statusNote:
-        "The current PDF conflicts with the approved role and republishes project claims withheld by the source audits.",
+        "The linked portfolio CV is provided as a self-reported PDF and has not been independently verified.",
       required: true,
-      available: false,
+      available: true,
     },
   ],
   routes: {

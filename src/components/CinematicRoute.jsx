@@ -22,18 +22,25 @@ import {
   LOTUS_CHAPTER_REFS,
   LOTUS_DESTINATIONS,
 } from "../data/lotusDestinations.js";
+import {
+  LOTUS_DOCUMENT_ASSEMBLY_PHASE,
+  createLotusArtifactLockBudget,
+  createLotusArtifactLockIdentityChecksum,
+} from "../lotusDocumentAssembly.js";
+import {
+  LOTUS_PETAL_TRANSITION_DEFAULTS,
+  LOTUS_PETAL_TRANSITION_PHASES,
+  advanceLotusPetalDisassemblyProgress,
+  canRetireLotusSceneForFragmentStorm,
+  captureLotusPetalTransition,
+  cleanupLotusPetalTransitionState,
+  createLotusFragmentStormClearingState,
+} from "../lotusPetalTransition.js";
 import LotusHubControls from "./LotusHubControls.jsx";
+import LotusDocumentAssembly from "./LotusDocumentAssembly.jsx";
 import "../cinematic.css";
 
 const DarkPoolScene = lazy(() => import("./DarkPoolScene.jsx"));
-
-const PETAL_DISSOLVE_TIMING = Object.freeze({
-  complete: 1.15,
-  release: 3.25,
-  tail: 0.18,
-  restore: 0.28,
-  settle: 0.12,
-});
 
 gsap.registerPlugin(useGSAP);
 
@@ -98,7 +105,6 @@ function isPlainNavigation(event) {
 export default function CinematicRoute({
   hubControllerRef = null,
   hubPreview = null,
-  onDestinationHandoff = () => {},
   onExitToEvidence = () => {},
   onRouteFailure = () => {},
 }) {
@@ -110,8 +116,17 @@ export default function CinematicRoute({
   const cueTimelineRef = useRef(null);
   const openingTimelineRef = useRef(null);
   const petalTransitionTimelineRef = useRef(null);
-  const selectionCommitRef = useRef(null);
-  const selectionSnapshotRef = useRef(null);
+  const activePetalTransitionRef = useRef(null);
+  const stormRuntimeRef = useRef(null);
+  const documentAssemblyRef = useRef(null);
+  const documentAssemblyRuntimeRef = useRef(null);
+  const transitionCaptureRef = useRef(null);
+  const transitionSequenceRef = useRef(0);
+  const visibilityPlaybackRef = useRef({
+    cue: false,
+    opening: false,
+    petal: false,
+  });
   const focusHubOnReadyRef = useRef(false);
   const hubInteractionRef = useRef({
     focusedId: null,
@@ -137,9 +152,21 @@ export default function CinematicRoute({
         : null,
     });
   }, [hubPreview]);
+  const artifactLockBudget = useMemo(
+    () => createLotusArtifactLockBudget(),
+    [],
+  );
+  const artifactLockIdentityChecksum = useMemo(
+    () => createLotusArtifactLockIdentityChecksum(),
+    [],
+  );
   const [phase, setPhase] = useState(DARK_POOL_PHASE.DORMANT);
   const [sceneReady, setSceneReady] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
+  const [petalTransitionPhase, setPetalTransitionPhase] =
+    useState("idle");
+  const [documentAssemblyPhase, setDocumentAssemblyPhase] =
+    useState(LOTUS_DOCUMENT_ASSEMBLY_PHASE.READY);
   const [rememberedFocusId, setRememberedFocusId] = useState(
     () => hubRuntime.model.destinations[0]?.id ?? null,
   );
@@ -177,6 +204,49 @@ export default function CinematicRoute({
     motionRef.current.waterResetSequence += 1;
     wakeScene();
   }, [resetTransientIntent, wakeScene]);
+
+  const cleanupActivePetalTransition = useCallback(
+    (
+      expectedOwner = null,
+      { publishReadyState = true } = {},
+    ) => {
+      const activeOwner = activePetalTransitionRef.current;
+      if (
+        !activeOwner ||
+        (expectedOwner && activeOwner !== expectedOwner)
+      ) {
+        return false;
+      }
+
+      const cleanupResult =
+        cleanupLotusPetalTransitionState(activeOwner.state);
+      if (!cleanupResult.changed) {
+        return false;
+      }
+
+      activeOwner.timeline?.kill();
+      documentAssemblyRuntimeRef.current?.resetForExit?.();
+      activePetalTransitionRef.current = null;
+      petalTransitionTimelineRef.current = null;
+      documentAssemblyRef.current = null;
+      motionRef.current.petalDissolveProgress = 0;
+      motionRef.current.petalReturnOpacity = 1;
+
+      if (publishReadyState && mountedRef.current) {
+        motionRef.current.phase = DARK_POOL_PHASE.HUB_READY;
+        setSelectedId(null);
+        setPetalTransitionPhase("idle");
+        setDocumentAssemblyPhase(
+          LOTUS_DOCUMENT_ASSEMBLY_PHASE.READY,
+        );
+        setPhase(DARK_POOL_PHASE.HUB_READY);
+      }
+
+      wakeScene();
+      return true;
+    },
+    [wakeScene],
+  );
 
   useEffect(() => {
     mountedRef.current = true;
@@ -239,12 +309,36 @@ export default function CinematicRoute({
 
       const handleVisibility = () => {
         const shouldPause = document.hidden;
-        cueTimelineRef.current?.paused(shouldPause);
-        openingTimelineRef.current?.paused(shouldPause);
-        petalTransitionTimelineRef.current?.paused(shouldPause);
         if (shouldPause) {
+          visibilityPlaybackRef.current = {
+            cue:
+              cueTimelineRef.current?.paused() === false,
+            opening:
+              openingTimelineRef.current?.paused() === false,
+            petal:
+              petalTransitionTimelineRef.current?.paused() ===
+              false,
+          };
+          cueTimelineRef.current?.pause();
+          openingTimelineRef.current?.pause();
+          petalTransitionTimelineRef.current?.pause();
           resetWaterInteraction();
         } else {
+          const playback = visibilityPlaybackRef.current;
+          if (playback.cue) {
+            cueTimelineRef.current?.play();
+          }
+          if (playback.opening) {
+            openingTimelineRef.current?.play();
+          }
+          if (playback.petal) {
+            petalTransitionTimelineRef.current?.play();
+          }
+          visibilityPlaybackRef.current = {
+            cue: false,
+            opening: false,
+            petal: false,
+          };
           wakeScene();
         }
       };
@@ -257,13 +351,19 @@ export default function CinematicRoute({
         window.removeEventListener("blur", resetWaterInteraction);
         cueTimelineRef.current?.kill();
         openingTimelineRef.current?.kill();
-        petalTransitionTimelineRef.current?.kill();
-        selectionCommitRef.current?.kill();
+        cleanupActivePetalTransition(null, {
+          publishReadyState: false,
+        });
         cueTimelineRef.current = null;
         openingTimelineRef.current = null;
         petalTransitionTimelineRef.current = null;
-        selectionCommitRef.current = null;
-        selectionSnapshotRef.current = null;
+        activePetalTransitionRef.current = null;
+        transitionCaptureRef.current = null;
+        visibilityPlaybackRef.current = {
+          cue: false,
+          opening: false,
+          petal: false,
+        };
         focusHubOnReadyRef.current = false;
         motionRef.current.petalDissolveProgress = 0;
         motionRef.current.petalReturnOpacity = 1;
@@ -271,6 +371,406 @@ export default function CinematicRoute({
     },
     { scope: hubRuntime.model.ok ? rootRef : undefined },
   );
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) {
+      return undefined;
+    }
+
+    const readAssemblyState = () => {
+      const owner = activePetalTransitionRef.current;
+      const stormState =
+        stormRuntimeRef.current?.getState?.() ?? null;
+      const assemblyState =
+        documentAssemblyRuntimeRef.current?.getState?.() ??
+        null;
+      if (!owner) {
+        return null;
+      }
+
+      return Object.freeze({
+        phaseEightProgress: Object.freeze({
+          petalCaptureProgress:
+            owner.state.progress.petalCaptureProgress,
+          petalDissolveProgress:
+            owner.state.progress.petalDissolveProgress,
+          petalEscapeProgress:
+            owner.state.progress.petalEscapeProgress,
+          petalFloodProgress:
+            owner.state.progress.petalFloodProgress,
+          petalCoverProgress:
+            owner.state.progress.petalCoverProgress,
+          petalFinishProgress:
+            owner.state.progress.petalFinishProgress,
+        }),
+        phase:
+          assemblyState?.phase ??
+          documentAssemblyPhase,
+        documentAssemblyProgress:
+          assemblyState?.documentAssemblyProgress ??
+          owner.state.documentAssembly
+            .documentAssemblyProgress,
+        inputOwner: assemblyState?.inputOwner ?? null,
+        held: assemblyState?.held ?? false,
+        cohortProgress: assemblyState?.cohortProgress ?? null,
+        looseOpacity: assemblyState?.looseOpacity ?? 0,
+        cursor: assemblyState?.cursor ?? null,
+        cursorInsideActivation:
+          assemblyState?.cursorInsideActivation ?? false,
+        transientStreamsDormant:
+          assemblyState?.transientStreamsDormant ?? true,
+        actionCount: assemblyState?.actionCount ?? 0,
+        fullSwipeCount: assemblyState?.fullSwipeCount ?? 0,
+        keyboardActionCount:
+          assemblyState?.keyboardActionCount ?? 0,
+        continuousHoldSwipes:
+          assemblyState?.continuousHoldSwipes ?? 0,
+        activeSwipeContribution:
+          assemblyState?.activeSwipeContribution ?? 0,
+        completedSwipeCount:
+          assemblyState?.completedSwipeCount ?? 0,
+        visibleLooseEdgeCounts:
+          assemblyState?.visibleLooseEdgeCounts ?? null,
+        activationArea: assemblyState?.activationArea ?? null,
+        pathGeometry: assemblyState?.pathGeometry ?? null,
+        edgeOrigins: assemblyState?.edgeOrigins ?? null,
+        locked: assemblyState?.locked ?? false,
+        identityChecksum:
+          artifactLockIdentityChecksum,
+        drawCounts: artifactLockBudget.drawCounts,
+        drawVisibility:
+          stormState?.drawVisibility ?? null,
+        visibleLayerCount:
+          stormState?.visibleLayerCount ?? 0,
+        visibleDrawCount:
+          stormState?.visibleDrawCount ?? 0,
+        visibleInstanceCount:
+          stormState?.visibleInstanceCount ?? 0,
+        dormantLayerCount:
+          stormState?.dormantLayerCount ?? 0,
+        dormantDrawCount:
+          stormState?.dormantDrawCount ?? 4,
+        pdf: assemblyState?.pdf ?? null,
+        canvasCount:
+          rootRef.current?.querySelectorAll("canvas").length ??
+          0,
+        lotusRetired: [
+          LOTUS_PETAL_TRANSITION_PHASES[4],
+          LOTUS_PETAL_TRANSITION_PHASES[5],
+          LOTUS_PETAL_TRANSITION_PHASES[6],
+        ].includes(petalTransitionPhase),
+        darkPoolRetired: [
+          LOTUS_PETAL_TRANSITION_PHASES[4],
+          LOTUS_PETAL_TRANSITION_PHASES[5],
+          LOTUS_PETAL_TRANSITION_PHASES[6],
+        ].includes(petalTransitionPhase),
+        demandRenderActive:
+          assemblyState?.demandRenderActive ?? false,
+        destinationCallbackCount: 0,
+        completionCallbackCount:
+          assemblyState?.completionCallbackCount ?? 0,
+        performance:
+          assemblyState?.performance ?? null,
+      });
+    };
+
+    const reviewController = Object.freeze({
+      getState() {
+        const owner = activePetalTransitionRef.current;
+        const stormState =
+          stormRuntimeRef.current?.getState?.() ?? null;
+        const assemblyState = readAssemblyState();
+        return owner
+          ? Object.freeze({
+              transitionId: owner.state.transitionId,
+              selectedId:
+                owner.state.selectionSnapshot.destinationId,
+              phase: petalTransitionPhase,
+              captureProgress:
+                owner.state.progress.petalCaptureProgress,
+              dissolveProgress:
+                owner.state.progress.petalDissolveProgress,
+              escapeProgress:
+                owner.state.progress.petalEscapeProgress,
+              stormProgress:
+                owner.state.progress.petalFloodProgress,
+              coverProgress:
+                owner.state.progress.petalCoverProgress,
+              finishProgress:
+                owner.state.progress.petalFinishProgress,
+              clearingProgress:
+                owner.state.progress.petalFinishProgress,
+              instanceCounts:
+                stormState?.instanceCounts ?? null,
+              layerVisibility:
+                stormState?.layerVisibility ?? null,
+              visibleLayerCount:
+                stormState?.visibleLayerCount ?? 0,
+              visibleDrawCount:
+                stormState?.visibleDrawCount ?? 0,
+              visibleInstanceCount:
+                stormState?.visibleInstanceCount ?? 0,
+              culledLayerCount:
+                stormState?.culledLayerCount ?? 0,
+              dormantLayerCount:
+                stormState?.dormantLayerCount ?? 0,
+              dormantDrawCount:
+                stormState?.dormantDrawCount ?? 4,
+              sceneRetired:
+                stormState?.sceneRetired ?? false,
+              assembleReady:
+                petalTransitionPhase ===
+                LOTUS_PETAL_TRANSITION_PHASES[6],
+              documentAssemblyPhase:
+                assemblyState?.phase ??
+                LOTUS_DOCUMENT_ASSEMBLY_PHASE.READY,
+              documentAssemblyProgress:
+                assemblyState?.documentAssemblyProgress ?? 0,
+              inputOwner:
+                assemblyState?.inputOwner ?? null,
+              held: assemblyState?.held ?? false,
+              cohortProgress:
+                assemblyState?.cohortProgress ?? null,
+              looseOpacity:
+                assemblyState?.looseOpacity ?? 0,
+              cursor: assemblyState?.cursor ?? null,
+              cursorInsideActivation:
+                assemblyState?.cursorInsideActivation ?? false,
+              transientStreamsDormant:
+                assemblyState?.transientStreamsDormant ?? true,
+              actionCount:
+                assemblyState?.actionCount ?? 0,
+              fullSwipeCount:
+                assemblyState?.fullSwipeCount ?? 0,
+              keyboardActionCount:
+                assemblyState?.keyboardActionCount ?? 0,
+              continuousHoldSwipes:
+                assemblyState?.continuousHoldSwipes ?? 0,
+              activeSwipeContribution:
+                assemblyState?.activeSwipeContribution ?? 0,
+              completedSwipeCount:
+                assemblyState?.completedSwipeCount ?? 0,
+              visibleLooseEdgeCounts:
+                assemblyState?.visibleLooseEdgeCounts ?? null,
+              activationArea:
+                assemblyState?.activationArea ?? null,
+              pathGeometry:
+                assemblyState?.pathGeometry ?? null,
+              edgeOrigins:
+                assemblyState?.edgeOrigins ?? null,
+              locked: assemblyState?.locked ?? false,
+              identityChecksum:
+                artifactLockIdentityChecksum,
+              drawCounts:
+                artifactLockBudget.drawCounts,
+              drawVisibility:
+                stormState?.drawVisibility ?? null,
+              pdf: assemblyState?.pdf ?? null,
+              canvasCount:
+                assemblyState?.canvasCount ?? 0,
+              demandRenderActive:
+                petalTransitionPhase ===
+                LOTUS_PETAL_TRANSITION_PHASES[6]
+                  ? (assemblyState?.demandRenderActive ??
+                    false)
+                  : owner.timeline.paused() === false &&
+                    owner.timeline.progress() < 1,
+              destinationCallbackCount: 0,
+              completionCallbackCount:
+                assemblyState?.completionCallbackCount ?? 0,
+              obsoleteDestinationHandoffFired: false,
+              paused: owner.timeline.paused(),
+            })
+          : null;
+      },
+      getAssemblyState() {
+        return readAssemblyState();
+      },
+      pause() {
+        const owner = activePetalTransitionRef.current;
+        if (!owner) {
+          return false;
+        }
+
+        owner.timeline.pause();
+        wakeScene();
+        return true;
+      },
+      resume() {
+        const owner = activePetalTransitionRef.current;
+        if (!owner) {
+          return false;
+        }
+
+        owner.timeline.resume();
+        wakeScene();
+        return true;
+      },
+      seekEscape(requestedProgress) {
+        const owner = activePetalTransitionRef.current;
+        const escapeStart =
+          owner?.timeline.labels[
+            LOTUS_PETAL_TRANSITION_PHASES[2]
+          ];
+        if (!owner || !Number.isFinite(escapeStart)) {
+          return null;
+        }
+
+        const progress = Math.max(
+          0,
+          Math.min(
+            1,
+            Number.isFinite(requestedProgress)
+              ? requestedProgress
+              : 0,
+          ),
+        );
+        owner.timeline.pause(
+          escapeStart +
+            progress *
+              LOTUS_PETAL_TRANSITION_DEFAULTS.timeline
+                .escapeDuration,
+          false,
+        );
+        owner.state.progress.petalEscapeProgress = progress;
+        owner.state.progress.petalFloodProgress = 0;
+        owner.state.progress.petalCoverProgress = 0;
+        setPetalTransitionPhase(
+          LOTUS_PETAL_TRANSITION_PHASES[2],
+        );
+        wakeScene();
+        return Object.freeze({
+          selectedId:
+            owner.state.selectionSnapshot.destinationId,
+          escapeProgress:
+            owner.state.progress.petalEscapeProgress,
+        });
+      },
+      seekStorm(requestedProgress) {
+        const owner = activePetalTransitionRef.current;
+        const stormStart =
+          owner?.timeline.labels[
+            LOTUS_PETAL_TRANSITION_PHASES[3]
+          ];
+        if (!owner || !Number.isFinite(stormStart)) {
+          return null;
+        }
+
+        const progress = Math.max(
+          0,
+          Math.min(
+            1,
+            Number.isFinite(requestedProgress)
+              ? requestedProgress
+              : 0,
+          ),
+        );
+        owner.timeline.pause(
+          stormStart +
+            progress *
+              LOTUS_PETAL_TRANSITION_DEFAULTS.timeline
+                .stormDuration,
+          false,
+        );
+        owner.state.progress.petalFloodProgress = progress;
+        owner.state.progress.petalCoverProgress =
+          progress >= 1 ? 1 : 0;
+        const sceneRetired =
+          canRetireLotusSceneForFragmentStorm(
+            owner.state.progress,
+          );
+        setPetalTransitionPhase(
+          sceneRetired
+            ? LOTUS_PETAL_TRANSITION_PHASES[4]
+            : LOTUS_PETAL_TRANSITION_PHASES[3],
+        );
+        wakeScene();
+        return Object.freeze({
+          selectedId:
+            owner.state.selectionSnapshot.destinationId,
+          stormProgress:
+            owner.state.progress.petalFloodProgress,
+          sceneRetired,
+        });
+      },
+      seekClearing(requestedProgress) {
+        const owner = activePetalTransitionRef.current;
+        const clearingStart =
+          owner?.timeline.labels[
+            LOTUS_PETAL_TRANSITION_PHASES[5]
+          ];
+        if (!owner || !Number.isFinite(clearingStart)) {
+          return null;
+        }
+
+        const progress = Math.max(
+          0,
+          Math.min(
+            1,
+            Number.isFinite(requestedProgress)
+              ? requestedProgress
+              : 0,
+          ),
+        );
+        owner.timeline.pause(
+          clearingStart +
+            progress *
+              LOTUS_PETAL_TRANSITION_DEFAULTS.timeline
+                .clearingDuration,
+          false,
+        );
+        owner.state.progress.petalFloodProgress = 1;
+        owner.state.progress.petalCoverProgress = 1;
+        owner.state.progress.petalFinishProgress = progress;
+        setPetalTransitionPhase(
+          progress >= 1
+            ? LOTUS_PETAL_TRANSITION_PHASES[6]
+            : LOTUS_PETAL_TRANSITION_PHASES[5],
+        );
+        wakeScene();
+        return Object.freeze({
+          selectedId:
+            owner.state.selectionSnapshot.destinationId,
+          clearingProgress:
+            owner.state.progress.petalFinishProgress,
+          assembleReady: progress >= 1,
+        });
+      },
+      seekAssembly(requestedProgress) {
+        const progress =
+          documentAssemblyRuntimeRef.current?.seek?.(
+            requestedProgress,
+          );
+        if (progress === null || progress === undefined) {
+          return null;
+        }
+        wakeScene();
+        return readAssemblyState();
+      },
+      setLayerVisibility(requestedVisibility) {
+        return (
+          stormRuntimeRef.current?.setLayerVisibility?.(
+            requestedVisibility,
+          ) ?? null
+        );
+      },
+    });
+
+    window.__lotusFragmentStormReview = reviewController;
+    return () => {
+      if (
+        window.__lotusFragmentStormReview === reviewController
+      ) {
+        delete window.__lotusFragmentStormReview;
+      }
+    };
+  }, [
+    artifactLockBudget.drawCounts,
+    artifactLockIdentityChecksum,
+    documentAssemblyPhase,
+    petalTransitionPhase,
+    wakeScene,
+  ]);
 
   const activateLotus = contextSafe(
     ({ focusHubOnReady = false } = {}) => {
@@ -382,10 +882,12 @@ export default function CinematicRoute({
 
   const activateLotusDestination = contextSafe((destinationId) => {
     const motion = motionRef.current;
+    const activeTransitionState =
+      activePetalTransitionRef.current?.state ?? null;
     if (
       !canActivateLotusHubDestination(
         motion.phase,
-        selectionSnapshotRef.current,
+        activeTransitionState,
       )
     ) {
       return false;
@@ -400,8 +902,256 @@ export default function CinematicRoute({
       return false;
     }
 
-    selectionSnapshotRef.current = snapshot;
-    petalTransitionTimelineRef.current?.kill();
+    const sourceCapture =
+      transitionCaptureRef.current?.(snapshot.destinationId) ??
+      null;
+    if (!sourceCapture) {
+      onRouteFailure(
+        new Error(
+          `Lotus petal capture failed for "${snapshot.destinationId}".`,
+        ),
+      );
+      return false;
+    }
+
+    transitionSequenceRef.current += 1;
+    const captureResult = captureLotusPetalTransition(
+      activeTransitionState,
+      {
+        transitionId: `petal-transition-${transitionSequenceRef.current}`,
+        selectionSnapshot: snapshot,
+        sourceCapture,
+      },
+    );
+    if (!captureResult.accepted) {
+      return false;
+    }
+
+    const transitionState = captureResult.state;
+    const transitionProgress = transitionState.progress;
+    const disassemblyMotion = {
+      dissolveProgress:
+        transitionProgress.petalDissolveProgress,
+    };
+    const timing =
+      LOTUS_PETAL_TRANSITION_DEFAULTS.timeline;
+    let petalTransitionTimeline = null;
+    let transitionOwner = null;
+    const publishStormCovered = () => {
+      if (
+        !mountedRef.current ||
+        activePetalTransitionRef.current !== transitionOwner
+      ) {
+        return;
+      }
+
+      if (
+        !canRetireLotusSceneForFragmentStorm(
+          transitionProgress,
+        )
+      ) {
+        onRouteFailure(
+          new Error(
+            "The Lotus scene cannot retire before complete fragment storm coverage.",
+          ),
+        );
+        return;
+      }
+
+      setPetalTransitionPhase(
+        LOTUS_PETAL_TRANSITION_PHASES[4],
+      );
+      wakeScene();
+    };
+    const publishAssembleReady = () => {
+      if (
+        !mountedRef.current ||
+        activePetalTransitionRef.current !== transitionOwner
+      ) {
+        return;
+      }
+
+      const clearingState =
+        createLotusFragmentStormClearingState({
+          progress: transitionProgress,
+          sceneRetired: true,
+          destinationCallbackCount: 0,
+        });
+      if (!clearingState.assembleReady) {
+        onRouteFailure(
+          new Error(
+            "The fragment storm cannot publish assemble-ready before the frame is empty.",
+          ),
+        );
+        return;
+      }
+
+      setPetalTransitionPhase(
+        LOTUS_PETAL_TRANSITION_PHASES[6],
+      );
+      wakeScene();
+    };
+
+    try {
+      petalTransitionTimeline = gsap.timeline({
+        paused: true,
+        defaults: { overwrite: "auto" },
+        onUpdate: wakeScene,
+      });
+
+      petalTransitionTimeline
+        .addLabel(LOTUS_PETAL_TRANSITION_PHASES[0], 0)
+        .set(
+          transitionProgress,
+          { petalCaptureProgress: 1 },
+          LOTUS_PETAL_TRANSITION_PHASES[0],
+        )
+        .addLabel(
+          LOTUS_PETAL_TRANSITION_PHASES[1],
+          LOTUS_PETAL_TRANSITION_PHASES[0],
+        )
+        .addLabel(
+          "disintegrate",
+          LOTUS_PETAL_TRANSITION_PHASES[1],
+        )
+        .to(
+          disassemblyMotion,
+          {
+            dissolveProgress: 1,
+            duration: timing.disassembleDuration,
+            ease: "sine.inOut",
+            onStart: () => {
+              if (
+                mountedRef.current &&
+                activePetalTransitionRef.current ===
+                  transitionOwner
+              ) {
+                setPetalTransitionPhase(
+                  LOTUS_PETAL_TRANSITION_PHASES[1],
+                );
+              }
+            },
+            onUpdate: () => {
+              advanceLotusPetalDisassemblyProgress(
+                transitionProgress,
+                disassemblyMotion.dissolveProgress,
+              );
+            },
+          },
+          LOTUS_PETAL_TRANSITION_PHASES[1],
+        )
+        .addLabel("petal-disintegrated")
+        .addLabel(
+          LOTUS_PETAL_TRANSITION_PHASES[2],
+          `${LOTUS_PETAL_TRANSITION_PHASES[1]}+=${timing.escapeStartOffset}`,
+        )
+        .to(
+          transitionProgress,
+          {
+            petalEscapeProgress: 1,
+            duration: timing.escapeDuration,
+            ease: "power1.inOut",
+            onStart: () => {
+              if (
+                mountedRef.current &&
+                activePetalTransitionRef.current ===
+                  transitionOwner
+              ) {
+                setPetalTransitionPhase(
+                  LOTUS_PETAL_TRANSITION_PHASES[2],
+                );
+              }
+            },
+          },
+          LOTUS_PETAL_TRANSITION_PHASES[2],
+        )
+        .addLabel(
+          LOTUS_PETAL_TRANSITION_PHASES[3],
+          `${LOTUS_PETAL_TRANSITION_PHASES[1]}+=${timing.stormStartOffset}`,
+        )
+        .to(
+          transitionProgress,
+          {
+            petalFloodProgress: 1,
+            duration: timing.stormDuration,
+            ease: "none",
+            onStart: () => {
+              if (
+                mountedRef.current &&
+                activePetalTransitionRef.current ===
+                  transitionOwner
+              ) {
+                setPetalTransitionPhase(
+                  LOTUS_PETAL_TRANSITION_PHASES[3],
+                );
+              }
+            },
+          },
+          LOTUS_PETAL_TRANSITION_PHASES[3],
+        )
+        .addLabel(
+          LOTUS_PETAL_TRANSITION_PHASES[4],
+          `${LOTUS_PETAL_TRANSITION_PHASES[3]}+=${timing.stormDuration}`,
+        )
+        .set(
+          transitionProgress,
+          { petalCoverProgress: 1 },
+          LOTUS_PETAL_TRANSITION_PHASES[4],
+        )
+        .call(
+          publishStormCovered,
+          null,
+          LOTUS_PETAL_TRANSITION_PHASES[4],
+        )
+        .addLabel(
+          LOTUS_PETAL_TRANSITION_PHASES[5],
+          LOTUS_PETAL_TRANSITION_PHASES[4],
+        )
+        .to(
+          transitionProgress,
+          {
+            petalFinishProgress: 1,
+            duration: timing.clearingDuration,
+            ease: "none",
+            onStart: () => {
+              if (
+                mountedRef.current &&
+                activePetalTransitionRef.current ===
+                  transitionOwner
+              ) {
+                setPetalTransitionPhase(
+                  LOTUS_PETAL_TRANSITION_PHASES[5],
+                );
+              }
+            },
+          },
+          LOTUS_PETAL_TRANSITION_PHASES[5],
+        )
+        .addLabel(
+          LOTUS_PETAL_TRANSITION_PHASES[6],
+          `${LOTUS_PETAL_TRANSITION_PHASES[5]}+=${timing.clearingDuration}`,
+        )
+        .call(
+          publishAssembleReady,
+          null,
+          LOTUS_PETAL_TRANSITION_PHASES[6],
+        );
+
+      transitionOwner = Object.freeze({
+        state: transitionState,
+        timeline: petalTransitionTimeline,
+      });
+    } catch (error) {
+      petalTransitionTimeline?.kill();
+      onRouteFailure(error);
+      return false;
+    }
+
+    activePetalTransitionRef.current = transitionOwner;
+    petalTransitionTimelineRef.current =
+      petalTransitionTimeline;
+    documentAssemblyRef.current =
+      transitionState.documentAssembly;
     hubInteractionRef.current.hoveredId = null;
     hubInteractionRef.current.pressedId = null;
     motion.petalDissolveProgress = 0;
@@ -409,84 +1159,33 @@ export default function CinematicRoute({
     motion.phase = DARK_POOL_PHASE.HUB_TRANSITION_BUSY;
     setSelectedId(snapshot.destinationId);
     setRememberedFocusId(snapshot.destinationId);
+    setPetalTransitionPhase(
+      LOTUS_PETAL_TRANSITION_PHASES[0],
+    );
+    setDocumentAssemblyPhase(
+      LOTUS_DOCUMENT_ASSEMBLY_PHASE.READY,
+    );
     setPhase(DARK_POOL_PHASE.HUB_TRANSITION_BUSY);
     wakeScene();
 
-    selectionCommitRef.current = gsap.delayedCall(0.16, () => {
-      selectionCommitRef.current = null;
-      if (
-        mountedRef.current &&
-        selectionSnapshotRef.current === snapshot
-      ) {
-        onDestinationHandoff(snapshot);
-      }
-    });
-
-    const petalTransitionTimeline = gsap.timeline({
-      defaults: { overwrite: "auto" },
-      onUpdate: wakeScene,
-      onComplete: () => {
-        petalTransitionTimelineRef.current = null;
-        if (
-          !mountedRef.current ||
-          selectionSnapshotRef.current !== snapshot
-        ) {
-          return;
-        }
-
-        motion.petalDissolveProgress = 0;
-        motion.petalReturnOpacity = 1;
-        motion.phase = DARK_POOL_PHASE.HUB_READY;
-        selectionSnapshotRef.current = null;
-        setSelectedId(null);
-        setPhase(DARK_POOL_PHASE.HUB_READY);
-        wakeScene();
-      },
-    });
-
-    petalTransitionTimeline
-      .addLabel("disintegrate", 0)
-      .to(
-        motion,
-        {
-          petalDissolveProgress: PETAL_DISSOLVE_TIMING.complete,
-          duration: PETAL_DISSOLVE_TIMING.release,
-          ease: "sine.inOut",
-        },
-        "disintegrate",
-      )
-      .addLabel("petal-disintegrated")
-      .to(motion, {
-        petalDissolveProgress: PETAL_DISSOLVE_TIMING.complete,
-        duration: PETAL_DISSOLVE_TIMING.tail,
-        ease: "none",
-      })
-      .addLabel("idle-return")
-      .set(motion, {
-        petalDissolveProgress: 0,
-        petalReturnOpacity: 0,
-      })
-      .to(motion, {
-        petalReturnOpacity: 1,
-        duration: PETAL_DISSOLVE_TIMING.restore,
-        ease: "sine.out",
-      })
-      .addLabel("settle")
-      .to(motion, {
-        petalReturnOpacity: 1,
-        duration: PETAL_DISSOLVE_TIMING.settle,
-        ease: "none",
-      });
-
-    petalTransitionTimelineRef.current = petalTransitionTimeline;
+    try {
+      petalTransitionTimeline.play(0);
+    } catch (error) {
+      cleanupActivePetalTransition(transitionOwner);
+      onRouteFailure(error);
+      return false;
+    }
 
     return true;
   });
 
   const completeLotusReturn = useCallback(
     (destinationId) => {
+      const transitionOwner =
+        activePetalTransitionRef.current;
       if (
-        selectionSnapshotRef.current?.destinationId !== destinationId
+        transitionOwner?.state.selectionSnapshot.destinationId !==
+        destinationId
       ) {
         return false;
       }
@@ -509,19 +1208,16 @@ export default function CinematicRoute({
       setFocusRestoreSequence((sequence) => sequence + 1);
       hubInteractionRef.current.hoveredId = null;
       hubInteractionRef.current.pressedId = null;
-      petalTransitionTimelineRef.current?.kill();
-      petalTransitionTimelineRef.current = null;
-      motionRef.current.petalDissolveProgress = 0;
-      motionRef.current.petalReturnOpacity = 1;
-      selectionCommitRef.current?.kill();
-      selectionCommitRef.current = null;
-      selectionSnapshotRef.current = null;
+      cleanupActivePetalTransition(transitionOwner, {
+        publishReadyState: false,
+      });
       motionRef.current.phase = DARK_POOL_PHASE.HUB_READY;
+      setPetalTransitionPhase("idle");
       setPhase(DARK_POOL_PHASE.HUB_READY);
       wakeScene();
       return true;
     },
-    [hubRuntime.model, wakeScene],
+    [cleanupActivePetalTransition, hubRuntime.model, wakeScene],
   );
 
   useEffect(() => {
@@ -635,6 +1331,7 @@ export default function CinematicRoute({
       }
 
       event.preventDefault();
+      documentAssemblyRuntimeRef.current?.resetForExit?.();
       onExitToEvidence("#evidence");
     },
     [onExitToEvidence],
@@ -650,6 +1347,13 @@ export default function CinematicRoute({
     : phase === DARK_POOL_PHASE.OPENING
       ? "Lotus opening"
       : "Lotus open";
+  const sceneRetired = [
+    LOTUS_PETAL_TRANSITION_PHASES[4],
+    LOTUS_PETAL_TRANSITION_PHASES[5],
+    LOTUS_PETAL_TRANSITION_PHASES[6],
+  ].includes(petalTransitionPhase);
+  const assembleReady =
+    petalTransitionPhase === LOTUS_PETAL_TRANSITION_PHASES[6];
 
   if (!hubRuntime.model.ok) {
     return null;
@@ -662,6 +1366,19 @@ export default function CinematicRoute({
       data-cinematic-phase={phase}
       data-focus-restore-sequence={focusRestoreSequence}
       data-hub-fixture={hubPreview?.key}
+      data-petal-source-captured={
+        activePetalTransitionRef.current ? "true" : "false"
+      }
+      data-petal-transition-id={
+        activePetalTransitionRef.current?.state.transitionId ??
+        undefined
+      }
+      data-petal-transition-phase={petalTransitionPhase}
+      data-fragment-storm-covered={
+        sceneRetired ? "true" : "false"
+      }
+      data-assemble-ready={assembleReady ? "true" : "false"}
+      data-document-assembly-phase={documentAssemblyPhase}
       data-remembered-focus-id={rememberedFocusId ?? undefined}
       data-scene-ready={sceneReady ? "true" : "false"}
       data-selected-id={selectedId ?? undefined}
@@ -673,7 +1390,11 @@ export default function CinematicRoute({
         aria-label="Cinematic utility"
         onPointerEnter={resetTransientIntent}
       >
-        <a href="#evidence" onClick={handleEvidenceClick}>
+        <a
+          href="#evidence"
+          data-document-assembly-excluded="true"
+          onClick={handleEvidenceClick}
+        >
           Evidence
         </a>
       </nav>
@@ -692,6 +1413,7 @@ export default function CinematicRoute({
       >
         <Suspense fallback={null}>
           <DarkPoolScene
+            documentAssemblyRef={documentAssemblyRef}
             invalidateRef={invalidateRef}
             hubInteractionRef={hubInteractionRef}
             hubLayout={hubRuntime.layout}
@@ -702,10 +1424,25 @@ export default function CinematicRoute({
             onReady={handleSceneReady}
             onRuntimeFailure={handleRuntimeFailure}
             retrievedIds={retrievedIds}
+            sceneRetired={sceneRetired}
             selectedId={selectedId}
+            stormRuntimeRef={stormRuntimeRef}
+            transitionCaptureRef={transitionCaptureRef}
+            transitionRef={activePetalTransitionRef}
           />
         </Suspense>
       </section>
+
+      {assembleReady && documentAssemblyRef.current ? (
+        <LotusDocumentAssembly
+          active={assembleReady}
+          assemblyRef={documentAssemblyRef}
+          onPhaseChange={setDocumentAssemblyPhase}
+          rootRef={rootRef}
+          runtimeRef={documentAssemblyRuntimeRef}
+          wakeScene={wakeScene}
+        />
+      ) : null}
 
       <div className="cinematic-semantic-layer">
         {phase === DARK_POOL_PHASE.HUB_READY ||

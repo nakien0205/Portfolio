@@ -13,6 +13,7 @@ import {
   getDarkPoolCameraPosition,
   supportsDarkPoolWebGL,
 } from "../darkPoolRuntime.js";
+import LotusFragmentStorm from "./LotusFragmentStorm.jsx";
 import LotusSystem from "./LotusSystem.jsx";
 
 const clamp = THREE.MathUtils.clamp;
@@ -21,6 +22,7 @@ const smoothstep = THREE.MathUtils.smoothstep;
 const INITIAL_CAMERA_POSITION = getDarkPoolCameraPosition(
   DARK_POOL_CAMERA.dormantElevationDegrees,
 );
+export const LOTUS_ASSEMBLE_READY_BACKGROUND = "#0b0306";
 
 const waterComputeShader = `
   uniform vec2 uStrokeStartUv;
@@ -404,10 +406,18 @@ function SceneBridge({ invalidateRef, onReady, onRuntimeFailure }) {
   return null;
 }
 
-function RuntimeController({ motionRef, runtimeRef }) {
+function RuntimeController({
+  motionRef,
+  runtimeRef,
+  sceneRetired,
+}) {
   const invalidate = useThree((state) => state.invalidate);
 
   useFrame((_, rawDelta) => {
+    if (sceneRetired) {
+      return;
+    }
+
     const delta = Math.min(rawDelta, 0.05);
     const motion = motionRef.current;
     const runtime = runtimeRef.current;
@@ -467,7 +477,12 @@ function RuntimeController({ motionRef, runtimeRef }) {
   return null;
 }
 
-function WaterSurface({ cursorLightRef, runtimeRef, onRuntimeFailure }) {
+function WaterSurface({
+  cursorLightRef,
+  runtimeRef,
+  onRuntimeFailure,
+  sceneRetired,
+}) {
   const materialRef = useRef(null);
   const computeRef = useRef(null);
   const activityRef = useRef({
@@ -631,6 +646,10 @@ function WaterSurface({ cursorLightRef, runtimeRef, onRuntimeFailure }) {
   }, [gl, invalidate, onRuntimeFailure, uniforms]);
 
   useFrame((_, rawDelta) => {
+    if (sceneRetired) {
+      return;
+    }
+
     const delta = Math.min(rawDelta, 0.05);
     const runtime = runtimeRef.current;
     const cursorLight = cursorLightRef.current;
@@ -937,11 +956,19 @@ function WaterSurface({ cursorLightRef, runtimeRef, onRuntimeFailure }) {
   );
 }
 
-function CameraRig({ hubDistanceScale = 1, runtimeRef }) {
+function CameraRig({
+  hubDistanceScale = 1,
+  runtimeRef,
+  sceneRetired,
+}) {
   const camera = useThree((state) => state.camera);
   const fog = useThree((state) => state.scene.fog);
 
   useFrame((_, rawDelta) => {
+    if (sceneRetired) {
+      return;
+    }
+
     const delta = Math.min(rawDelta, 0.05);
     const runtime = runtimeRef.current;
     const elevationDegrees = THREE.MathUtils.lerp(
@@ -1006,7 +1033,7 @@ function CameraRig({ hubDistanceScale = 1, runtimeRef }) {
   return null;
 }
 
-function CursorPearl({ cursorLightRef }) {
+function CursorPearl({ cursorLightRef, sceneRetired }) {
   const groupRef = useRef(null);
   const coreMaterialRef = useRef(null);
   const haloMaterialRef = useRef(null);
@@ -1016,6 +1043,10 @@ function CursorPearl({ cursorLightRef }) {
   useEffect(() => () => haloTexture.dispose(), [haloTexture]);
 
   useFrame(() => {
+    if (sceneRetired) {
+      return;
+    }
+
     if (!groupRef.current) {
       return;
     }
@@ -1096,6 +1127,7 @@ function CursorPearl({ cursorLightRef }) {
 }
 
 function DarkPoolWorld({
+  documentAssemblyRef,
   hubInteractionRef,
   hubLayout,
   motionRef,
@@ -1104,7 +1136,11 @@ function DarkPoolWorld({
   onHoverChange,
   onRuntimeFailure,
   retrievedIds,
+  sceneRetired,
   selectedId,
+  stormRuntimeRef,
+  transitionCaptureRef,
+  transitionRef,
 }) {
   const runtimeRef = useRef(createRuntimeState());
   const cursorLightRef = useRef(null);
@@ -1114,42 +1150,76 @@ function DarkPoolWorld({
 
   return (
     <>
-      <color attach="background" args={["#020d10"]} />
+      <color
+        attach="background"
+        args={[
+          sceneRetired
+            ? LOTUS_ASSEMBLE_READY_BACKGROUND
+            : "#020d10",
+        ]}
+      />
       <fog
         attach="fog"
         args={[
-          "#020d10",
+          sceneRetired
+            ? LOTUS_ASSEMBLE_READY_BACKGROUND
+            : "#020d10",
           DARK_POOL_CAMERA.fogNear,
           DARK_POOL_CAMERA.fogFar,
         ]}
       />
-      <ambientLight color="#6a9690" intensity={0.22} />
-      <directionalLight
-        color="#dce9e4"
-        intensity={0.38}
-        position={[-2.5, 4.5, 3.5]}
+      <RuntimeController
+        motionRef={motionRef}
+        runtimeRef={runtimeRef}
+        sceneRetired={sceneRetired}
       />
-      <RuntimeController motionRef={motionRef} runtimeRef={runtimeRef} />
       <CameraRig
         hubDistanceScale={hubLayout?.cameraFit.distanceScale}
         runtimeRef={runtimeRef}
+        sceneRetired={sceneRetired}
       />
-      <WaterSurface
-        cursorLightRef={cursorLightRef}
-        runtimeRef={runtimeRef}
-        onRuntimeFailure={onRuntimeFailure}
-      />
-      <CursorPearl cursorLightRef={cursorLightRef} />
+      <group
+        name="dark-pool-retirable-scene"
+        visible={!sceneRetired}
+      >
+        <ambientLight color="#6a9690" intensity={0.22} />
+        <directionalLight
+          color="#dce9e4"
+          intensity={0.38}
+          position={[-2.5, 4.5, 3.5]}
+        />
+        <WaterSurface
+          cursorLightRef={cursorLightRef}
+          runtimeRef={runtimeRef}
+          onRuntimeFailure={onRuntimeFailure}
+          sceneRetired={sceneRetired}
+        />
+        <CursorPearl
+          cursorLightRef={cursorLightRef}
+          sceneRetired={sceneRetired}
+        />
+      </group>
       <LotusSystem
+        documentAssemblyRef={documentAssemblyRef}
         interactionRef={hubInteractionRef}
         layout={hubLayout}
         onDestinationActivate={onDestinationActivate}
         phase={motionRef.current.phase}
         retrievedIds={retrievedIds}
         runtimeRef={runtimeRef}
+        sceneRetired={sceneRetired}
         selectedId={selectedId}
+        transitionCaptureRef={transitionCaptureRef}
+        transitionRef={transitionRef}
         onActivate={onActivate}
         onHoverChange={onHoverChange}
+      />
+      <LotusFragmentStorm
+        documentAssemblyRef={documentAssemblyRef}
+        runtimeRef={stormRuntimeRef}
+        sceneRetired={sceneRetired}
+        selectedId={selectedId}
+        transitionRef={transitionRef}
       />
     </>
   );
@@ -1169,6 +1239,7 @@ function RuntimeUnavailable({ onRuntimeFailure }) {
 }
 
 export default function DarkPoolScene({
+  documentAssemblyRef,
   hubInteractionRef,
   hubLayout,
   invalidateRef,
@@ -1179,7 +1250,11 @@ export default function DarkPoolScene({
   onReady,
   onRuntimeFailure,
   retrievedIds,
+  sceneRetired,
   selectedId,
+  stormRuntimeRef,
+  transitionCaptureRef,
+  transitionRef,
 }) {
   const webglAvailable = useMemo(
     () => supportsDarkPoolWebGL(globalThis.document),
@@ -1210,6 +1285,7 @@ export default function DarkPoolScene({
         onRuntimeFailure={onRuntimeFailure}
       />
       <DarkPoolWorld
+        documentAssemblyRef={documentAssemblyRef}
         hubInteractionRef={hubInteractionRef}
         hubLayout={hubLayout}
         motionRef={motionRef}
@@ -1218,7 +1294,11 @@ export default function DarkPoolScene({
         onHoverChange={onHoverChange}
         onRuntimeFailure={onRuntimeFailure}
         retrievedIds={retrievedIds}
+        sceneRetired={sceneRetired}
         selectedId={selectedId}
+        stormRuntimeRef={stormRuntimeRef}
+        transitionCaptureRef={transitionCaptureRef}
+        transitionRef={transitionRef}
       />
     </Canvas>
   );

@@ -1,5 +1,11 @@
 import * as THREE from "three";
 import { MeshSurfaceSampler } from "three/addons/math/MeshSurfaceSampler.js";
+import { createLotusArtifactLockDestination } from "./lotusDocumentAssembly.js";
+import {
+  LOTUS_PETAL_TRANSITION_DEFAULTS,
+  createLotusPetalDisassemblyProfile,
+  createLotusPetalEscapeProfile,
+} from "./lotusPetalTransition.js";
 
 export const LOTUS_PETAL_PARTICLE_COUNT = 3200;
 export const LOTUS_PETAL_PARTICLE_LIMIT = 4096;
@@ -108,12 +114,42 @@ const vertexShader = /* glsl */ `
   attribute vec4 aParticleMotion;
   attribute vec3 aParticleDirection;
   attribute vec3 aParticleSpin;
+  attribute vec4 aEscapeProfile;
+  attribute vec2 aEscapeFlow;
+  attribute vec2 aDocumentTarget;
+  attribute vec2 aDocumentOrigin;
+  attribute vec4 aDocumentProfile;
 
-  uniform float uProgress;
+  uniform float uDissolveProgress;
+  uniform float uEscapeProgress;
+  uniform mat4 uPetalToLotus;
+  uniform vec3 uEscapeDirection;
+  uniform vec3 uEscapeCurveDirection;
+  uniform vec3 uEscapeDepthDirection;
+  uniform float uEscapeReleasePathPortion;
+  uniform float uEscapeEntryStagger;
+  uniform float uEscapeEntryWindow;
+  uniform float uEscapeDistance;
+  uniform float uEscapeControlAdvance;
+  uniform float uEscapeControlBend;
+  uniform float uEscapeEndBend;
+  uniform float uEscapeDepthLift;
+  uniform float uDocumentAssemblyEnabled;
+  uniform vec2 uDocumentCursor;
+  uniform float uDocumentCursorInside;
+  uniform float uDocumentStreamTime;
+  uniform float uDocumentLooseOpacity;
+  uniform vec3 uDocumentCohortProgress;
+  uniform vec3 uDocumentCohortAxis;
+  uniform vec3 uDocumentCohortDirection;
+  uniform float uDocumentHandoffProgress;
+  uniform vec2 uDocumentPageHalfSize;
+  uniform float uDocumentAspect;
 
   varying vec2 vPetalUv;
   varying float vParticleAlpha;
   varying float vParticleLight;
+  varying float vDocumentMix;
 
   mat3 rotationX(float angle) {
     float sine = sin(angle);
@@ -151,13 +187,39 @@ const vertexShader = /* glsl */ `
       ${LOTUS_PETAL_DISSOLVE_COMPLETE.toFixed(2)},
       releaseStart + aParticleMotion.y
     );
-    float localProgress = smoothstep(
+    float releaseProgress = smoothstep(
       releaseStart,
       releaseEnd,
-      uProgress
+      uDissolveProgress
     );
-    float travelProgress =
-      localProgress * localProgress * (3.0 - 2.0 * localProgress);
+    float releaseTravelProgress =
+      releaseProgress *
+      releaseProgress *
+      (3.0 - 2.0 * releaseProgress);
+    float escapeEntryStart = min(
+      clamp(
+        releaseStart * uEscapeEntryStagger + aEscapeFlow.x,
+        0.0,
+        1.0
+      ),
+      max(0.0, 1.0 - uEscapeEntryWindow)
+    );
+    float escapeEntryProgress = smoothstep(
+      escapeEntryStart,
+      escapeEntryStart + uEscapeEntryWindow,
+      uEscapeProgress
+    );
+    float releasePathProgress =
+      releaseTravelProgress * uEscapeReleasePathPortion;
+    float escapePathProgress = clamp(
+      (
+        releasePathProgress +
+        (1.0 - releasePathProgress) * escapeEntryProgress
+      ) *
+      releaseProgress,
+      0.0,
+      1.0
+    );
 
     vec3 sourceNormal = normalize(aSourceNormal);
     vec3 referenceAxis =
@@ -167,13 +229,15 @@ const vertexShader = /* glsl */ `
     vec3 tangent = normalize(cross(referenceAxis, sourceNormal));
     vec3 bitangent = normalize(cross(sourceNormal, tangent));
 
-    float emergence = smoothstep(0.0, 0.08, localProgress);
+    float emergence = smoothstep(0.0, 0.08, releaseProgress);
     vec3 shardPosition = position * aParticleShape * emergence;
     vec3 shardNormal = normal;
+    float particleSpinProgress =
+      escapePathProgress * aEscapeFlow.y;
     mat3 particleRotation =
-      rotationZ(aParticleSpin.z * travelProgress) *
-      rotationY(aParticleSpin.y * travelProgress) *
-      rotationX(aParticleSpin.x * travelProgress);
+      rotationZ(aParticleSpin.z * particleSpinProgress) *
+      rotationY(aParticleSpin.y * particleSpinProgress) *
+      rotationX(aParticleSpin.x * particleSpinProgress);
     shardPosition = particleRotation * shardPosition;
     shardNormal = normalize(particleRotation * shardNormal);
 
@@ -187,38 +251,164 @@ const vertexShader = /* glsl */ `
       sourceNormal * shardNormal.z
     );
 
-    float travelDistance = aParticleMotion.z * travelProgress;
-    vec3 particleCenter =
-      aSourcePosition + aParticleDirection * travelDistance;
-    particleCenter +=
-      sourceNormal *
-      sin(localProgress * PI) *
-      aParticleMotion.z *
-      0.045;
-
-    float curlPhase = aParticleMotion.w * PI * 2.0;
-    vec3 curlAxis = normalize(
-      vec3(-aParticleDirection.z, 0.0, aParticleDirection.x)
+    vec3 sourceCenter = (
+      uPetalToLotus *
+      vec4(aSourcePosition, 1.0)
+    ).xyz;
+    vec3 lotusOrientedShard =
+      mat3(uPetalToLotus) * orientedShard;
+    vec3 lotusSourceNormal = normalize(
+      mat3(uPetalToLotus) * sourceNormal
     );
-    particleCenter +=
-      curlAxis *
-      sin(curlPhase + localProgress * PI * 1.35) *
+    vec3 lotusMicroDirection = normalize(
+      mat3(uPetalToLotus) * aParticleDirection
+    );
+    vec3 curveControl =
+      sourceCenter +
+      uEscapeDirection * uEscapeControlAdvance +
+      uEscapeCurveDirection *
+        (
+          uEscapeControlBend * aEscapeProfile.y +
+          aEscapeProfile.w
+        );
+    vec3 curveEnd =
+      sourceCenter +
+      uEscapeDirection *
+        uEscapeDistance *
+        aEscapeProfile.x +
+      uEscapeCurveDirection *
+        (uEscapeEndBend + aEscapeProfile.w * 0.5) +
+      uEscapeDepthDirection *
+        uEscapeDepthLift *
+        aEscapeProfile.z;
+    float inverseEscapeProgress = 1.0 - escapePathProgress;
+    vec3 escapeCenter =
+      inverseEscapeProgress *
+        inverseEscapeProgress *
+        sourceCenter +
+      2.0 *
+        inverseEscapeProgress *
+        escapePathProgress *
+        curveControl +
+      escapePathProgress *
+        escapePathProgress *
+        curveEnd;
+    float curveEnvelope = sin(escapePathProgress * PI);
+    escapeCenter +=
+      uEscapeCurveDirection *
+      aEscapeProfile.w *
+      curveEnvelope;
+    escapeCenter +=
+      (
+        lotusSourceNormal * 0.022 +
+        lotusMicroDirection * 0.014
+      ) *
       aParticleMotion.z *
-      0.035 *
-      travelProgress;
+      curveEnvelope;
 
-    vec3 transformed = particleCenter + orientedShard;
+    vec3 transformed = escapeCenter + lotusOrientedShard;
     vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
     gl_Position = projectionMatrix * mvPosition;
 
     vPetalUv = aSourceUv;
-    vParticleAlpha =
-      emergence *
-      (1.0 - smoothstep(0.84, 1.0, localProgress));
+    if (uDocumentAssemblyEnabled > 0.5) {
+      float cohort = aDocumentProfile.x;
+      float cohortProgress = cohort < 0.5
+        ? uDocumentCohortProgress.x
+        : cohort < 1.5
+          ? uDocumentCohortProgress.y
+          : uDocumentCohortProgress.z;
+      float cohortAxis = cohort < 0.5
+        ? uDocumentCohortAxis.x
+        : cohort < 1.5
+          ? uDocumentCohortAxis.y
+          : uDocumentCohortAxis.z;
+      float cohortDirection = cohort < 0.5
+        ? uDocumentCohortDirection.x
+        : cohort < 1.5
+          ? uDocumentCohortDirection.y
+          : uDocumentCohortDirection.z;
+      float pathRank = mix(
+        aDocumentProfile.y,
+        aDocumentProfile.z,
+        step(0.5, cohortAxis)
+      );
+      pathRank = cohortDirection < 0.0 ? 1.0 - pathRank : pathRank;
+      float locked = step(pathRank, cohortProgress);
+      float frontDistance = max(pathRank - cohortProgress, 0.0);
+      float transferActive =
+        (1.0 - locked) *
+        uDocumentCursorInside *
+        (1.0 - smoothstep(0.0, 0.075, frontDistance));
+      float streamSpeed = 0.72 + aDocumentProfile.w * 0.32;
+      float streamPhase = fract(
+        uDocumentStreamTime * streamSpeed + aDocumentProfile.w
+      );
+      float incomingProgress = smoothstep(0.0, 0.72, streamPhase);
+      vec2 cursorCluster = uDocumentCursor + vec2(
+        (aDocumentProfile.y - 0.5) * 0.045,
+        (aDocumentProfile.z - 0.5) * 0.032
+      );
+      vec2 incomingCenter = mix(
+        aDocumentOrigin,
+        cursorCluster,
+        incomingProgress
+      );
+      vec2 documentTarget =
+        aDocumentTarget * uDocumentPageHalfSize;
+      vec2 transferCenter = mix(
+        cursorCluster,
+        documentTarget,
+        smoothstep(0.72, 1.0, streamPhase)
+      );
+      vec2 resolvedCenter = mix(
+        incomingCenter,
+        transferCenter,
+        transferActive
+      );
+      resolvedCenter = mix(resolvedCenter, documentTarget, locked);
+      float documentRotation =
+        aParticleSpin.z * (1.0 - locked) * 0.06;
+      vec2 documentShard = mat2(
+        cos(documentRotation),
+        sin(documentRotation),
+        -sin(documentRotation),
+        cos(documentRotation)
+      ) * position.xy;
+      documentShard *=
+        aParticleShape.xy *
+        (0.48 + aParticleMotion.w * 0.26);
+      documentShard.x /= max(uDocumentAspect, 0.0001);
+      gl_Position = vec4(
+        resolvedCenter + documentShard,
+        0.13 - aEscapeProfile.z * 0.005,
+        1.0
+      );
+      float transientAlpha =
+        (1.0 - locked) * uDocumentLooseOpacity *
+        (0.48 + 0.52 * smoothstep(0.02, 0.22, streamPhase));
+      float lockedAlpha =
+        locked * (1.0 - uDocumentHandoffProgress);
+      vParticleAlpha = max(transientAlpha, lockedAlpha);
+      vParticleLight =
+        0.76 +
+        abs(dot(orientedNormal, normalize(vec3(-0.22, 0.38, 1.0)))) *
+          0.24;
+      vDocumentMix = 1.0;
+
+      #include <fog_vertex>
+      #ifdef USE_FOG
+        vFogDepth = 0.0;
+      #endif
+      return;
+    }
+
+    vParticleAlpha = emergence;
     vParticleLight =
       0.72 +
       abs(dot(orientedNormal, normalize(vec3(-0.22, 0.38, 1.0)))) *
-      0.28;
+        0.28;
+    vDocumentMix = 0.0;
 
     #include <fog_vertex>
   }
@@ -236,6 +426,7 @@ const fragmentShader = /* glsl */ `
   varying vec2 vPetalUv;
   varying float vParticleAlpha;
   varying float vParticleLight;
+  varying float vDocumentMix;
 
   void main() {
     vec4 petalSample = vec4(1.0);
@@ -252,6 +443,11 @@ const fragmentShader = /* glsl */ `
       uColor *
       petalSample.rgb *
       (vParticleLight + uEmissive * 0.12);
+    petalColor = mix(
+      petalColor,
+      vec3(0.94, 0.90, 0.86),
+      vDocumentMix * 0.92
+    );
     gl_FragColor = vec4(petalColor, alpha);
 
     #include <tonemapping_fragment>
@@ -416,6 +612,11 @@ export function createLotusPetalParticleGeometry(
   const particleMotions = new Float32Array(count * 4);
   const particleDirections = new Float32Array(count * 3);
   const particleSpins = new Float32Array(count * 3);
+  const escapeProfiles = new Float32Array(count * 4);
+  const escapeFlows = new Float32Array(count * 2);
+  const documentTargets = new Float32Array(count * 2);
+  const documentOrigins = new Float32Array(count * 2);
+  const documentProfiles = new Float32Array(count * 4);
 
   for (let index = 0; index < count; index += 1) {
     sampledUv.set(0.5, 0.5);
@@ -432,12 +633,12 @@ export function createLotusPetalParticleGeometry(
       0,
       1,
     );
-    const releaseDuration = 0.2 + random() * 0.1;
-    const releaseDelay = clamp(
-      1 - tipProgress + signedRandom(random) * 0.025,
-      0,
-      1,
-    );
+    const releaseProfile = createLotusPetalDisassemblyProfile({
+      tipProgress,
+      releaseDurationSample: random(),
+      releaseDelaySample: random(),
+    });
+    const { releaseDelay, releaseDuration } = releaseProfile;
     const travelDistance = petalLength * (1.25 + random() * 0.45);
     const size = petalLength * (0.0068 + random() * 0.0062);
     const direction = new THREE.Vector3(
@@ -468,6 +669,38 @@ export function createLotusPetalParticleGeometry(
       signedRandom(random) * (2.5 + random() * 4.5);
     particleSpins[index * 3 + 2] =
       signedRandom(random) * (2.5 + random() * 4.5);
+
+    const escapeProfile = createLotusPetalEscapeProfile({
+      seed,
+      particleIndex: index,
+    });
+    escapeProfiles[index * 4] = escapeProfile.distanceScale;
+    escapeProfiles[index * 4 + 1] = escapeProfile.curveScale;
+    escapeProfiles[index * 4 + 2] = escapeProfile.depthScale;
+    escapeProfiles[index * 4 + 3] = escapeProfile.laneOffset;
+    escapeFlows[index * 2] = escapeProfile.streamOffset;
+    escapeFlows[index * 2 + 1] = 1.08 + random() * 0.34;
+
+    const documentDestination =
+      createLotusArtifactLockDestination({
+        draw: "selected",
+        instanceIndex: index,
+      });
+    documentTargets.set(
+      documentDestination.normalized,
+      index * 2,
+    );
+    documentOrigins.set(
+      documentDestination.edgeOrigin,
+      index * 2,
+    );
+    documentProfiles[index * 4] = documentDestination.cohort;
+    documentProfiles[index * 4 + 1] =
+      documentDestination.pathRankX;
+    documentProfiles[index * 4 + 2] =
+      documentDestination.pathRankY;
+    documentProfiles[index * 4 + 3] =
+      documentDestination.streamDelay;
   }
 
   if (samplerGeometry !== sourceGeometry) {
@@ -484,6 +717,13 @@ export function createLotusPetalParticleGeometry(
   particleGeometry.name = "lotus-petal-particle-geometry";
   particleGeometry.userData.particleCount = count;
   particleGeometry.userData.releaseAxis = "local-positive-y";
+  particleGeometry.userData.documentAttractionOrigins = [
+    "top",
+    "right",
+    "bottom",
+    "left",
+  ];
+  particleGeometry.userData.documentPathGeometry = "straight";
 
   setInstancedAttribute(
     particleGeometry,
@@ -527,6 +767,36 @@ export function createLotusPetalParticleGeometry(
     particleSpins,
     3,
   );
+  setInstancedAttribute(
+    particleGeometry,
+    "aEscapeProfile",
+    escapeProfiles,
+    4,
+  );
+  setInstancedAttribute(
+    particleGeometry,
+    "aEscapeFlow",
+    escapeFlows,
+    2,
+  );
+  setInstancedAttribute(
+    particleGeometry,
+    "aDocumentTarget",
+    documentTargets,
+    2,
+  );
+  setInstancedAttribute(
+    particleGeometry,
+    "aDocumentOrigin",
+    documentOrigins,
+    2,
+  );
+  setInstancedAttribute(
+    particleGeometry,
+    "aDocumentProfile",
+    documentProfiles,
+    4,
+  );
 
   return particleGeometry;
 }
@@ -543,7 +813,68 @@ export function createLotusPetalParticleMaterial(petalTexture) {
       uEmissive: { value: 0.18 },
       uHasMap: { value: petalTexture ? 1 : 0 },
       uMap: { value: petalTexture ?? null },
-      uProgress: { value: 0 },
+      uDissolveProgress: { value: 0 },
+      uEscapeProgress: { value: 0 },
+      uPetalToLotus: { value: new THREE.Matrix4() },
+      uEscapeDirection: {
+        value: new THREE.Vector3(0, 0, -1),
+      },
+      uEscapeCurveDirection: {
+        value: new THREE.Vector3(-1, 0, 0),
+      },
+      uEscapeDepthDirection: {
+        value: new THREE.Vector3(0, 1, 0),
+      },
+      uEscapeReleasePathPortion: {
+        value:
+          LOTUS_PETAL_TRANSITION_DEFAULTS.escape
+            .releasePathPortion,
+      },
+      uEscapeEntryStagger: {
+        value:
+          LOTUS_PETAL_TRANSITION_DEFAULTS.escape.entryStagger,
+      },
+      uEscapeEntryWindow: {
+        value:
+          LOTUS_PETAL_TRANSITION_DEFAULTS.escape.entryWindow,
+      },
+      uEscapeDistance: {
+        value:
+          LOTUS_PETAL_TRANSITION_DEFAULTS.escape.distance,
+      },
+      uEscapeControlAdvance: {
+        value:
+          LOTUS_PETAL_TRANSITION_DEFAULTS.escape.controlAdvance,
+      },
+      uEscapeControlBend: {
+        value:
+          LOTUS_PETAL_TRANSITION_DEFAULTS.escape.controlBend,
+      },
+      uEscapeEndBend: {
+        value:
+          LOTUS_PETAL_TRANSITION_DEFAULTS.escape.endBend,
+      },
+      uEscapeDepthLift: {
+        value:
+          LOTUS_PETAL_TRANSITION_DEFAULTS.escape.depthLift,
+      },
+      uDocumentAssemblyEnabled: { value: 0 },
+      uDocumentCursor: { value: new THREE.Vector2() },
+      uDocumentCursorInside: { value: 0 },
+      uDocumentStreamTime: { value: 0 },
+      uDocumentLooseOpacity: { value: 0 },
+      uDocumentCohortProgress: {
+        value: new THREE.Vector3(),
+      },
+      uDocumentCohortAxis: { value: new THREE.Vector3() },
+      uDocumentCohortDirection: {
+        value: new THREE.Vector3(1, 1, 1),
+      },
+      uDocumentHandoffProgress: { value: 0 },
+      uDocumentPageHalfSize: {
+        value: new THREE.Vector2(0.32, 0.86),
+      },
+      uDocumentAspect: { value: 1 },
     },
     vertexShader,
     fragmentShader,
@@ -554,8 +885,65 @@ export function createLotusPetalParticleMaterial(petalTexture) {
     toneMapped: true,
   });
   material.customProgramCacheKey = () =>
-    "lotus-tip-release-particles-v1";
+    "lotus-curved-escape-particles-v7-cursor-attraction";
   return material;
+}
+
+export function setLotusPetalParticleCapture(
+  material,
+  sourceCapture,
+) {
+  if (!material?.isShaderMaterial) {
+    throw new TypeError(
+      "Lotus particle capture requires a ShaderMaterial.",
+    );
+  }
+  if (
+    !Array.isArray(sourceCapture?.petalToLotusMatrix) ||
+    sourceCapture.petalToLotusMatrix.length !== 16 ||
+    sourceCapture.petalToLotusMatrix.some(
+      (entry) => !Number.isFinite(entry),
+    ) ||
+    !Array.isArray(sourceCapture?.escapeBasis?.edgeDirection) ||
+    sourceCapture.escapeBasis.edgeDirection.length !== 3 ||
+    sourceCapture.escapeBasis.edgeDirection.some(
+      (entry) => !Number.isFinite(entry),
+    ) ||
+    !Array.isArray(
+      sourceCapture?.escapeBasis?.curveDirection,
+    ) ||
+    sourceCapture.escapeBasis.curveDirection.length !== 3 ||
+    sourceCapture.escapeBasis.curveDirection.some(
+      (entry) => !Number.isFinite(entry),
+    ) ||
+    !Array.isArray(
+      sourceCapture?.escapeBasis?.depthDirection,
+    ) ||
+    sourceCapture.escapeBasis.depthDirection.length !== 3 ||
+    sourceCapture.escapeBasis.depthDirection.some(
+      (entry) => !Number.isFinite(entry),
+    )
+  ) {
+    throw new TypeError(
+      "Lotus particle capture requires finite common coordinates.",
+    );
+  }
+
+  material.uniforms.uPetalToLotus.value.fromArray(
+    sourceCapture.petalToLotusMatrix,
+  );
+  material.uniforms.uEscapeDirection.value.fromArray(
+    sourceCapture.escapeBasis.edgeDirection,
+  );
+  material.uniforms.uEscapeCurveDirection.value.fromArray(
+    sourceCapture.escapeBasis.curveDirection,
+  );
+  material.uniforms.uEscapeDepthDirection.value.fromArray(
+    sourceCapture.escapeBasis.depthDirection,
+  );
+  material.userData.captureDestinationId =
+    sourceCapture.destinationId;
+  return true;
 }
 
 export function disposeLotusPetalParticles(geometry, material) {

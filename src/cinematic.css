@@ -46,7 +46,7 @@ html[data-portfolio-route="cinematic"] #root {
 
 .cinematic-utility {
   position: absolute;
-  z-index: 5;
+  z-index: 7;
   top: 0;
   right: 0;
   display: flex;
@@ -78,7 +78,7 @@ html[data-portfolio-route="cinematic"] #root {
 
 .cinematic-preview-marker {
   position: absolute;
-  z-index: 5;
+  z-index: 7;
   bottom: var(--space-sm);
   left: var(--space-lg);
   padding: var(--space-xs) var(--space-sm);
@@ -90,6 +90,54 @@ html[data-portfolio-route="cinematic"] #root {
   font-size: 0.7rem;
   letter-spacing: 0.04em;
   pointer-events: none;
+}
+
+.cinematic-route[data-petal-transition-phase="storm"]
+  .cinematic-semantic-layer,
+.cinematic-route[data-petal-transition-phase="storm-covered"]
+  .cinematic-semantic-layer,
+.cinematic-route[data-petal-transition-phase="clearing"]
+  .cinematic-semantic-layer,
+.cinematic-route[data-petal-transition-phase="assemble-ready"]
+  .cinematic-semantic-layer {
+  visibility: hidden;
+}
+
+.cinematic-route[data-petal-transition-phase="storm"]
+  .cinematic-utility,
+.cinematic-route[data-petal-transition-phase="storm-covered"]
+  .cinematic-utility,
+.cinematic-route[data-petal-transition-phase="clearing"]
+  .cinematic-utility,
+.cinematic-route[data-petal-transition-phase="assemble-ready"]
+  .cinematic-utility {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(25, 3, 12, 0.82)
+  );
+}
+
+.cinematic-route[data-petal-transition-phase="clearing"],
+.cinematic-route[data-petal-transition-phase="assemble-ready"] {
+  background: #0b0306;
+}
+
+.cinematic-route[data-petal-transition-phase="assemble-ready"]::before {
+  background: radial-gradient(
+    circle at 68% 24%,
+    rgba(65, 7, 24, 0.11),
+    transparent 42%
+  );
+}
+
+.cinematic-route[data-petal-transition-phase="assemble-ready"]::after {
+  opacity: 0;
+}
+
+.cinematic-route[data-petal-transition-phase="assemble-ready"]
+  .cinematic-preview-marker {
+  visibility: hidden;
 }
 
 .dark-pool-stage {
@@ -143,6 +191,191 @@ html[data-portfolio-route="cinematic"] #root {
   outline: 0;
 }
 
+.lotus-document-assembly {
+  --document-assembly-progress: 0;
+  --document-loose-opacity: 0;
+  --document-handoff-progress: 0;
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  pointer-events: none;
+}
+
+.lotus-document-page-shell,
+.lotus-cv-region {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(
+    980px,
+    calc((100dvh - 128px) * 612 / 792),
+    calc(100vw - 96px)
+  );
+  aspect-ratio: 612 / 792;
+  transform: translate(-50%, -50%);
+}
+
+.lotus-document-page-shell {
+  display: grid;
+  place-items: stretch;
+  opacity: calc(1 - var(--document-handoff-progress));
+  will-change: opacity;
+}
+
+.lotus-document-page-outline {
+  border: 1px solid rgba(229, 224, 215, 0.15);
+  background: transparent;
+  box-shadow:
+    0 0 28px rgba(104, 193, 183, 0.035),
+    inset 0 0 18px rgba(245, 235, 224, 0.018);
+  opacity: 0.46;
+  animation: lotus-document-outline-breathe 4.8s ease-in-out infinite;
+}
+
+.lotus-document-hold-shell {
+  position: absolute;
+  right: 0;
+  bottom: 0.85rem;
+  left: 0;
+  display: flex;
+  justify-content: center;
+  opacity: 0;
+  animation: lotus-document-prompt-in 420ms 180ms ease-out forwards;
+}
+
+.lotus-document-hold-control {
+  max-width: min(26rem, calc(100vw - 3rem));
+  min-height: 2.75rem;
+  padding: 0.62rem 0.9rem 0.68rem;
+  border: 1px solid rgba(239, 220, 220, 0.15);
+  color: rgba(244, 237, 233, 0.76);
+  background: rgba(15, 4, 8, 0.56);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  line-height: 1.25;
+  pointer-events: auto;
+  cursor: default;
+}
+
+.lotus-document-hold-control small {
+  display: block;
+  margin-top: 0.22rem;
+  color: rgba(216, 205, 200, 0.5);
+  font-size: 0.62rem;
+  font-weight: 400;
+  letter-spacing: 0.015em;
+}
+
+.lotus-document-hold-control:hover {
+  color: #fff8f4;
+  border-color: rgba(239, 220, 220, 0.34);
+}
+
+.lotus-document-hold-control:focus-visible {
+  outline: 1px solid rgba(241, 229, 222, 0.88);
+  outline-offset: 4px;
+}
+
+.lotus-cv-region {
+  --lotus-pdf-sidebar-crop: 300px;
+  overflow: hidden;
+  visibility: hidden;
+  opacity: var(--document-handoff-progress);
+  background: #f2efeb;
+  box-shadow:
+    0 24px 68px rgba(0, 0, 0, 0.48),
+    0 2px 0 rgba(104, 22, 45, 0.62);
+  pointer-events: none;
+  will-change: opacity;
+}
+
+.lotus-document-assembly[data-assembly-phase="document-ready"]
+  .lotus-cv-region {
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.lotus-cv-region:focus-visible {
+  outline: 2px solid rgba(241, 229, 222, 0.9);
+  outline-offset: 5px;
+}
+
+.lotus-cv-reader {
+  display: block;
+  width: calc(100% + var(--lotus-pdf-sidebar-crop));
+  height: 100%;
+  border: 0;
+  background: #f2efeb;
+  transform: translateX(
+    calc(-1 * var(--lotus-pdf-sidebar-crop))
+  );
+}
+
+.lotus-cv-controls {
+  position: absolute;
+  z-index: 6;
+  top: 1.1rem;
+  left: 50%;
+  display: flex;
+  gap: 0.6rem;
+  transform: translateX(-50%);
+  opacity: var(--document-handoff-progress);
+  pointer-events: auto;
+}
+
+.lotus-cv-controls a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid rgba(239, 220, 220, 0.2);
+  color: rgba(244, 237, 233, 0.84);
+  background: rgba(18, 4, 8, 0.88);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.025em;
+  text-decoration: none;
+}
+
+.lotus-cv-controls a:hover,
+.lotus-cv-controls a:focus-visible {
+  color: #fff8f4;
+  border-color: rgba(239, 220, 220, 0.48);
+}
+
+@keyframes lotus-document-prompt-in {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes lotus-document-outline-breathe {
+  0%,
+  100% {
+    border-color: rgba(229, 224, 215, 0.1);
+    box-shadow:
+      0 0 22px rgba(104, 193, 183, 0.022),
+      inset 0 0 14px rgba(245, 235, 224, 0.012);
+    opacity: 0.34;
+  }
+
+  52% {
+    border-color: rgba(229, 224, 215, 0.19);
+    box-shadow:
+      0 0 34px rgba(104, 193, 183, 0.052),
+      inset 0 0 21px rgba(245, 235, 224, 0.025);
+    opacity: 0.62;
+  }
+}
+
 @media (max-width: 64rem) {
   .cinematic-utility {
     padding-right: var(--space-sm);
@@ -157,5 +390,15 @@ html[data-portfolio-route="cinematic"] #root {
 @media (prefers-reduced-motion: reduce) {
   .cinematic-utility a {
     transition: none;
+  }
+
+  .lotus-document-hold-shell {
+    animation: none;
+    opacity: 1;
+  }
+
+  .lotus-document-page-outline {
+    animation: none;
+    opacity: 0.48;
   }
 }

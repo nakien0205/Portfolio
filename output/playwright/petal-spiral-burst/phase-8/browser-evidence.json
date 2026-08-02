@@ -1,0 +1,125 @@
+{
+  "recordedAt": "2026-07-28",
+  "viewport": {
+    "width": 1920,
+    "height": 936
+  },
+  "routes": {
+    "staticAndVideo": "http://127.0.0.1:5177/?preview=dark-pool&hubFixture=odd",
+    "performanceAndExit": "http://127.0.0.1:5178/?preview=dark-pool&hubFixture=odd"
+  },
+  "staticCaptures": [
+    {
+      "path": "01-coverage-threshold.png",
+      "clearingProgress": 0,
+      "visibleLayerCount": 3,
+      "culledLayerCount": 0
+    },
+    {
+      "path": "02-early-clearing.png",
+      "clearingProgress": 0.22,
+      "visibleLayerCount": 3,
+      "culledLayerCount": 0
+    },
+    {
+      "path": "03-middle-clearing.png",
+      "clearingProgress": 0.55,
+      "visibleLayerCount": 3,
+      "culledLayerCount": 0
+    },
+    {
+      "path": "04-last-visible-fragments.png",
+      "clearingProgress": 0.75,
+      "visibleLayerCount": 3,
+      "culledLayerCount": 0
+    },
+    {
+      "path": "05-assemble-ready-empty.png",
+      "clearingProgress": 1,
+      "visibleLayerCount": 0,
+      "culledLayerCount": 3
+    },
+    {
+      "path": "06-evidence-exit.png",
+      "canvasCount": 0,
+      "reviewHookPresent": false
+    },
+    {
+      "path": "07-reduced-motion-evidence.png",
+      "canvasCount": 0,
+      "reviewHookPresent": false
+    }
+  ],
+  "recording": {
+    "path": "08-normal-speed-selection-to-assemble-ready.webm",
+    "bytes": 5075539,
+    "normalSpeed": true,
+    "reviewSeekingUsed": false
+  },
+  "continuousBoundary": {
+    "monotonicFinishProgress": true,
+    "maximumLifecycleSampleGapMs": 49.4,
+    "before": {
+      "phase": "storm",
+      "coverProgress": 0,
+      "finishProgress": 0,
+      "visibleLayerCount": 3
+    },
+    "after": {
+      "phase": "clearing",
+      "coverProgress": 1,
+      "finishProgress": 0.00625,
+      "visibleLayerCount": 3
+    }
+  },
+  "frameIntervals": {
+    "count": 1791,
+    "medianMs": 5.6,
+    "p95Ms": 5.7,
+    "worstMs": 15.5,
+    "longestConsecutiveOver50Ms": 0
+  },
+  "finalReviewState": {
+    "transitionId": "petal-transition-1",
+    "selectedId": "preview-odd-a",
+    "phase": "assemble-ready",
+    "captureProgress": 1,
+    "dissolveProgress": 1,
+    "escapeProgress": 1,
+    "stormProgress": 1,
+    "coverProgress": 1,
+    "finishProgress": 1,
+    "clearingProgress": 1,
+    "instanceCounts": {
+      "far": 3200,
+      "middle": 2400,
+      "foreground": 800
+    },
+    "layerVisibility": {
+      "far": false,
+      "middle": false,
+      "foreground": false
+    },
+    "visibleLayerCount": 0,
+    "visibleInstanceCount": 0,
+    "culledLayerCount": 3,
+    "dormantLayerCount": 3,
+    "sceneRetired": true,
+    "assembleReady": true,
+    "demandRenderActive": false,
+    "destinationCallbackCount": 0,
+    "obsoleteDestinationHandoffFired": false,
+    "timelinePaused": false
+  },
+  "runtimeChecks": {
+    "canvasCount": 1,
+    "tabbableLotusControlCount": 0,
+    "legacyFloodDomCount": 0,
+    "demandRenderActiveAfterTabSwitchAndIdle": false,
+    "applicationConsoleErrors": [],
+    "pageErrors": [],
+    "coldResourceErrors": [
+      "favicon.ico returned 404 on the first cold navigation"
+    ]
+  }
+}

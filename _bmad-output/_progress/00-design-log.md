@@ -21,7 +21,7 @@
 
 | Task | Started | Agent |
 | --- | --- | --- |
-| No active implementation work order — six-phase petal spiral-and-burst plan is ready; Phase 3 requires user review | — | — |
+| No active implementation work order — revised Phase 9 is human-accepted; technical closeout is pending | — | — |
 
 ---
 
@@ -152,10 +152,21 @@
 | 2026-07-18 | Accept and close WO-D2C, mark Dark Pool Discovery built, and authorize WO-D2D Lotus Hub implementation from the approved 05.2 plan; preserve the accepted water, light pearl, Evidence fallback, single-canvas boundary, and 90-degree activated camera | User `C` approval after the WO-D2D environment baseline | User, Codex |
 | 2026-07-18 | Accept and close WO-D2D after the restored ten-petal closed Lotus, aligned equal-weight open Hub, and direct-hit hover ownership passed user review; mark Lotus Hub built and defer petal-animation expansion to a separately scoped new session | User acceptance after rendered-browser corrections | User, Codex |
 | 2026-07-27 | Plan the selected-petal material transition as six bounded phases: capture, preserved tip-to-base disassembly, provisional 60-degree tilted 3D spiral, center convergence, broad four-lobe burst, and a separate clean handoff; use targeted phase tests only, stop after the Phase 3 browser preview for user review, and leave CV/information formation to a later work order | User storyboard and follow-up direction, live browser/source audit, and WDS Evolution planning | User, Codex |
+| 2026-07-31 | Accept the revised Phase 9 cursor-attraction CV assembly result; preserve its four-edge attraction, swipe-local persistent fill, three-action minimum, keyboard parity, PDF handoff, Evidence fallback, and Phase 1-8 boundaries; leave technical closeout and any later feature separate | User acceptance | User, Codex |
 
 ---
 
 ## Progress
+
+### 2026-07-31 — Revised Phase 9 human-accepted; technical closeout pending
+
+**User acceptance:** The user explicitly accepted Phase 9. This records the taste and interaction decision for the existing revised cursor-attraction result. It does not start another feature or authorize post-CV behavior.
+
+**Accepted result:** The accepted direction keeps the Phase 8 `assemble-ready` boundary, gathers deterministic fragments from four screen edges into the held cursor, places them only through swipe-local movement in the page activation area, preserves locked fill across release and resumption, requires at least three pointer or focused keyboard actions, and hands the completed artifact to `/assets/Nguyen-Trung-Kien-CV.pdf`. Evidence and non-cinematic fallback access remain required.
+
+**Current verification:** The two exact revised targeted test groups passed **12 of 12** on 2026-07-31. The July 30 browser-evidence package records assemble-ready, attraction, release fade, short and resumed fill, final PDF, CV fallback access, and a normal-speed recording. User acceptance is the human taste signal; this record does not invent a fresh Codex-controlled browser run.
+
+**Remaining gate:** The existing production build predates the final Phase 9 source edits, so technical closeout is not yet claimed. A fresh bounded closeout session must inspect the dirty diff, run the named build once against the final source, reconcile completion records, and stop. No runtime source, test, dependency, branch, commit, or next feature was changed by this acceptance record.
 
 ### 2026-07-27 — Petal spiral-and-burst planning complete; implementation not started
 

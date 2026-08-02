@@ -42,8 +42,16 @@ import {
   createLotusPetalParticleGeometry,
   createLotusPetalParticleMaterial,
   disposeLotusPetalParticles,
+  setLotusPetalParticleCapture,
   setLotusPetalDissolveProgress,
 } from "../src/lotusPetalParticles.js";
+import {
+  createLotusFragmentStormResources,
+  disposeLotusFragmentStormResources,
+} from "../src/lotusFragmentStorm.js";
+import {
+  LOTUS_FRAGMENT_STORM_LAYER_ORDER,
+} from "../src/lotusPetalTransition.js";
 
 const vite = await createServer({
   appType: "custom",
@@ -771,14 +779,23 @@ test("runtime petal particles are GPU-batched, deterministic, and release tip-fi
     "aParticleMotion",
     "aParticleDirection",
     "aParticleSpin",
+    "aEscapeProfile",
+    "aEscapeFlow",
   ].forEach((attributeName) => {
+    const attribute =
+      firstParticles.getAttribute(attributeName);
     assert.equal(
-      firstParticles.getAttribute(attributeName).count,
+      attribute.count,
       particleCount,
     );
     assert.deepEqual(
-      firstParticles.getAttribute(attributeName).array,
+      attribute.array,
       secondParticles.getAttribute(attributeName).array,
+    );
+    assert.ok(
+      Array.from(attribute.array).every((value) =>
+        Number.isFinite(value),
+      ),
     );
   });
 
@@ -829,16 +846,95 @@ test("runtime petal particles are GPU-batched, deterministic, and release tip-fi
   const particleMaterial =
     createLotusPetalParticleMaterial(texture);
   assert.equal(particleMaterial.isShaderMaterial, true);
-  assert.equal(particleMaterial.uniforms.uProgress.value, 0);
+  assert.equal(
+    particleMaterial.uniforms.uDissolveProgress.value,
+    0,
+  );
+  assert.equal(
+    particleMaterial.uniforms.uEscapeProgress.value,
+    0,
+  );
+  assert.equal(
+    particleMaterial.uniforms.uEscapeDistance.value,
+    5.6,
+  );
+  assert.equal(
+    particleMaterial.uniforms.uEscapeControlBend.value,
+    1.05,
+  );
+  assert.equal(
+    particleMaterial.uniforms.uEscapeDepthLift.value,
+    0.42,
+  );
   assert.equal(particleMaterial.uniforms.uMap.value, texture);
   assert.equal(particleMaterial.depthWrite, false);
   assert.match(
     particleMaterial.vertexShader,
-    /float emergence = smoothstep\(0\.0, 0\.08, localProgress\)/,
+    /uniform float uDissolveProgress/,
   );
   assert.match(
     particleMaterial.vertexShader,
-    /vParticleAlpha =\s*emergence \*/,
+    /uniform float uEscapeProgress/,
+  );
+  assert.match(
+    particleMaterial.vertexShader,
+    /attribute vec4 aEscapeProfile/,
+  );
+  assert.match(
+    particleMaterial.vertexShader,
+    /uniform vec3 uEscapeDirection/,
+  );
+  assert.match(
+    particleMaterial.vertexShader,
+    /vec3 curveControl\s*=/,
+  );
+  assert.match(
+    particleMaterial.vertexShader,
+    /vec3 escapeCenter\s*=/,
+  );
+  assert.doesNotMatch(
+    particleMaterial.vertexShader,
+    /mix\(\s*phaseTwoCenter/,
+  );
+  assert.match(
+    particleMaterial.vertexShader,
+    /float emergence = smoothstep\(0\.0, 0\.08, releaseProgress\)/,
+  );
+  assert.match(
+    particleMaterial.vertexShader,
+    /vParticleAlpha = emergence;/,
+  );
+  assert.doesNotMatch(
+    particleMaterial.vertexShader,
+    /smoothstep\(0\.84, 1\.0/,
+  );
+
+  const capture = {
+    destinationId: "preview-odd-a",
+    petalToLotusMatrix: [
+      1, 0, 0, 0,
+      0, 1, 0, 0,
+      0, 0, 1, 0,
+      0.4, 0.02, -0.2, 1,
+    ],
+    lotusCenter: [0, 0.18, 0],
+    escapeBasis: {
+      edgeDirection: [Math.sqrt(0.5), 0, -Math.sqrt(0.5)],
+      curveDirection: [-Math.sqrt(0.5), 0, -Math.sqrt(0.5)],
+      depthDirection: [0, 1, 0],
+    },
+  };
+  assert.equal(
+    setLotusPetalParticleCapture(particleMaterial, capture),
+    true,
+  );
+  assert.deepEqual(
+    particleMaterial.uniforms.uEscapeDirection.value.toArray(),
+    capture.escapeBasis.edgeDirection,
+  );
+  assert.equal(
+    particleMaterial.userData.captureDestinationId,
+    capture.destinationId,
   );
 
   const surfaceMaterial = new THREE.MeshStandardMaterial();
@@ -900,6 +996,7 @@ test("source ownership preserves one canvas, one ID mapping, and the exclusions"
     controlsSource,
     lotusSource,
     particleSource,
+    transitionSource,
     sceneSource,
     stylesSource,
     packageSource,
@@ -924,6 +1021,10 @@ test("source ownership preserves one canvas, one ID mapping, and the exclusions"
     ),
     readFile(
       new URL("../src/lotusPetalParticles.js", import.meta.url),
+      "utf8",
+    ),
+    readFile(
+      new URL("../src/lotusPetalTransition.js", import.meta.url),
       "utf8",
     ),
     readFile(
@@ -970,22 +1071,44 @@ test("source ownership preserves one canvas, one ID mapping, and the exclusions"
   );
   assert.match(
     routeSource,
-    /canActivateLotusHubDestination\(\s*motion\.phase,\s*selectionSnapshotRef\.current/,
+    /canActivateLotusHubDestination\(\s*motion\.phase,\s*activeTransitionState/,
   );
   assert.match(routeSource, /petalDissolveProgress: 0/);
   assert.match(routeSource, /petalReturnOpacity: 1/);
-  assert.match(routeSource, /\.addLabel\("disintegrate", 0\)/);
+  assert.match(routeSource, /captureLotusPetalTransition/);
+  assert.match(routeSource, /paused: true/);
+  assert.match(routeSource, /\.addLabel\(\s*"disintegrate"/);
   assert.match(routeSource, /\.addLabel\("petal-disintegrated"\)/);
-  assert.match(routeSource, /\.addLabel\("idle-return"\)/);
+  assert.doesNotMatch(
+    routeSource,
+    /\.addPause\(LOTUS_PETAL_TRANSITION_PHASES\[4\]\)/,
+  );
+  assert.match(routeSource, /LOTUS_PETAL_TRANSITION_PHASES\[5\]/);
+  assert.match(routeSource, /LOTUS_PETAL_TRANSITION_PHASES\[6\]/);
+  assert.match(routeSource, /petalEscapeProgress: 1/);
+  assert.match(routeSource, /petalFloodProgress: 1/);
+  assert.match(routeSource, /petalCoverProgress: 1/);
+  assert.match(routeSource, /__lotusFragmentStormReview/);
+  assert.doesNotMatch(routeSource, /cinematic-fragment-flood/);
+  assert.doesNotMatch(routeSource, /sampleLotusFragmentFloodTransform/);
+  assert.match(routeSource, /import\.meta\.env\.DEV/);
+  assert.doesNotMatch(routeSource, /\.addLabel\("idle-return"\)/);
+  assert.match(routeSource, /LOTUS_PETAL_TRANSITION_PHASES\[5\]/);
+  assert.match(routeSource, /data-petal-transition-phase/);
+  assert.doesNotMatch(routeSource, /gsap\.delayedCall/);
+  assert.doesNotMatch(
+    routeSource,
+    /onDestinationHandoff\(snapshot\)/,
+  );
+  assert.doesNotMatch(routeSource, /onDestinationHandoff/);
   assert.doesNotMatch(
     routeSource,
     /selectedPetalOpacity|particleProgress/,
   );
   assert.doesNotMatch(routeSource, /\.addLabel\("reconstruct"\)/);
-  assert.match(routeSource, /petalTransitionTimelineRef\.current\?\.kill\(\)/);
   assert.match(
     routeSource,
-    /motion\.phase = DARK_POOL_PHASE\.HUB_READY;\s*selectionSnapshotRef\.current = null;/,
+    /cleanupLotusPetalTransitionState\(activeOwner\.state\)/,
   );
 
   assert.match(controlsSource, /<ul/);
@@ -997,6 +1120,14 @@ test("source ownership preserves one canvas, one ID mapping, and the exclusions"
   assert.match(controlsSource, /focusRestoreSequence <= 0/);
 
   assert.match(lotusSource, /layout\.petals\.map/);
+  assert.match(lotusSource, /transitionCaptureRef\.current/);
+  assert.match(lotusSource, /updateWorldMatrix\(true, true\)/);
+  assert.match(lotusSource, /createLotusPetalEscapeBasis/);
+  assert.match(
+    lotusSource,
+    /setFromMatrixColumn\(camera\.matrixWorld, 0\)/,
+  );
+  assert.match(lotusSource, /setLotusPetalParticleCapture/);
   assert.match(lotusSource, /ORIGINAL_CLOSED_LOTUS_SHELL/);
   assert.match(
     lotusSource,
@@ -1035,6 +1166,27 @@ test("source ownership preserves one canvas, one ID mapping, and the exclusions"
   assert.match(lotusSource, /name=\{`lotus-petal-particles:/);
   assert.match(particleSource, /MeshSurfaceSampler/);
   assert.match(particleSource, /THREE\.InstancedBufferGeometry/);
+  assert.match(particleSource, /uniform mat4 uPetalToLotus/);
+  assert.match(particleSource, /uniform vec3 uEscapeDirection/);
+  assert.match(particleSource, /attribute vec4 aEscapeProfile/);
+  assert.match(particleSource, /uniform float uDissolveProgress/);
+  assert.match(particleSource, /uniform float uEscapeProgress/);
+  assert.match(
+    particleSource,
+    /setLotusPetalParticleCapture/,
+  );
+  assert.match(
+    transitionSource,
+    /"capture",\s*"disassemble",\s*"escape",\s*"flood",\s*"covered",\s*"handoff"/,
+  );
+  assert.match(
+    transitionSource,
+    /createLotusPetalEscapeBasis/,
+  );
+  assert.match(
+    transitionSource,
+    /createLotusPetalEscapeProfile/,
+  );
   assert.match(particleSource, /LOTUS_PETAL_PARTICLE_COUNT = 3200/);
   assert.match(
     particleSource,
@@ -1043,11 +1195,11 @@ test("source ownership preserves one canvas, one ID mapping, and the exclusions"
   assert.match(particleSource, /releaseAxis = "local-positive-y"/);
   assert.match(
     particleSource,
-    /1 - tipProgress \+ signedRandom\(random\) \* 0\.025/,
+    /createLotusPetalDisassemblyProfile/,
   );
   assert.match(
     particleSource,
-    /vParticleAlpha =\s*emergence \*/,
+    /vParticleAlpha = emergence;/,
   );
   assert.match(lotusSource, /map=\{petalTexture\}/);
   assert.match(lotusSource, /emissiveMap=\{petalTexture\}/);
@@ -1163,6 +1315,14 @@ test("source ownership preserves one canvas, one ID mapping, and the exclusions"
     stylesSource,
     /nth-child|petal-count|data-petal-count/,
   );
+  assert.match(
+    stylesSource,
+    /url\("\/lotus-fragment-flood\.png"\)/,
+  );
+  assert.match(
+    stylesSource,
+    /data-petal-transition-phase="covered"/,
+  );
 
   const combinedRuntimeSource = [
     routeSource,
@@ -1191,4 +1351,580 @@ test("source ownership preserves one canvas, one ID mapping, and the exclusions"
   const packageJson = JSON.parse(packageSource);
   assert.equal("@react-three/postprocessing" in packageJson.dependencies, false);
   assert.equal("howler" in packageJson.dependencies, false);
+});
+
+test("runtime fragment storm replaces the PNG flood with three GPU-instanced layers", async () => {
+  const resources = createLotusFragmentStormResources();
+
+  try {
+    assert.deepEqual(LOTUS_FRAGMENT_STORM_LAYER_ORDER, [
+      "far",
+      "middle",
+      "foreground",
+    ]);
+    assert.deepEqual(resources.budget.layerCounts, {
+      far: 3200,
+      middle: 2400,
+      foreground: 800,
+    });
+    assert.equal(resources.budget.totalCount, 9600);
+    assert.equal(resources.budget.drawCount, 4);
+    assert.equal(resources.material.isShaderMaterial, true);
+    assert.equal(resources.material.transparent, true);
+    assert.equal(resources.material.depthTest, false);
+    assert.match(
+      resources.material.vertexShader,
+      /uStormProgress/,
+    );
+    assert.match(
+      resources.material.vertexShader,
+      /travelDirection/,
+    );
+
+    LOTUS_FRAGMENT_STORM_LAYER_ORDER.forEach((layer) => {
+      const geometry = resources.layerGeometries[layer];
+      assert.equal(geometry.isInstancedBufferGeometry, true);
+      assert.equal(
+        geometry.instanceCount,
+        resources.budget.layerCounts[layer],
+      );
+      assert.equal(
+        geometry.getAttribute("position"),
+        resources.shardGeometry.getAttribute("position"),
+      );
+      [
+        "aStormLane",
+        "aStormShape",
+        "aStormMotion",
+        "aStormRotation",
+        "aStormColor",
+        "aStormDepth",
+        "aStormIdentity",
+        "aStormClearingDistance",
+      ].forEach((attributeName) => {
+        assert.equal(
+          geometry.getAttribute(attributeName).count,
+          geometry.instanceCount,
+        );
+      });
+    });
+  } finally {
+    disposeLotusFragmentStormResources(resources);
+  }
+
+  const [
+    routeSource,
+    sceneSource,
+    stormComponentSource,
+    stormRuntimeSource,
+    stylesSource,
+  ] = await Promise.all([
+    readFile(
+      new URL("../src/components/CinematicRoute.jsx", import.meta.url),
+      "utf8",
+    ),
+    readFile(
+      new URL("../src/components/DarkPoolScene.jsx", import.meta.url),
+      "utf8",
+    ),
+    readFile(
+      new URL(
+        "../src/components/LotusFragmentStorm.jsx",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+    readFile(
+      new URL("../src/lotusFragmentStorm.js", import.meta.url),
+      "utf8",
+    ),
+    readFile(new URL("../src/cinematic.css", import.meta.url), "utf8"),
+  ]);
+
+  assert.match(sceneSource, /<LotusFragmentStorm/);
+  assert.match(
+    stormComponentSource,
+    /LOTUS_FRAGMENT_STORM_LAYER_ORDER\.map/,
+  );
+  assert.match(
+    stormRuntimeSource,
+    /new THREE\.InstancedBufferGeometry\(\)/,
+  );
+  assert.match(stormRuntimeSource, /postArrivalProgress/);
+  assert.match(stormRuntimeSource, /coverageInterlock/);
+  assert.match(routeSource, /__lotusFragmentStormReview/);
+  assert.match(routeSource, /seekStorm\(requestedProgress\)/);
+  assert.match(routeSource, /setLayerVisibility\(requestedVisibility\)/);
+  assert.doesNotMatch(routeSource, /\.addPause\(/);
+  assert.match(
+    routeSource,
+    /LOTUS_PETAL_TRANSITION_PHASES\[5\]/,
+  );
+  assert.match(
+    routeSource,
+    /LOTUS_PETAL_TRANSITION_PHASES\[6\]/,
+  );
+  assert.doesNotMatch(routeSource, /cinematic-fragment-flood/);
+  assert.doesNotMatch(routeSource, /__lotusPetalFloodReview/);
+  assert.doesNotMatch(routeSource, /onDestinationHandoff/);
+  assert.doesNotMatch(stylesSource, /lotus-fragment-flood\.png/);
+  assert.doesNotMatch(stylesSource, /\.cinematic-fragment-flood/);
+  await assert.rejects(
+    readFile(
+      new URL(
+        "../public/lotus-fragment-flood.png",
+        import.meta.url,
+      ),
+    ),
+    (error) => error?.code === "ENOENT",
+  );
+});
+
+test("storm ownership preserves one canvas, demand rendering, and Evidence", async () => {
+  const [routeSource, sceneSource, stormComponentSource] =
+    await Promise.all([
+      readFile(
+        new URL("../src/components/CinematicRoute.jsx", import.meta.url),
+        "utf8",
+      ),
+      readFile(
+        new URL("../src/components/DarkPoolScene.jsx", import.meta.url),
+        "utf8",
+      ),
+      readFile(
+        new URL(
+          "../src/components/LotusFragmentStorm.jsx",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    ]);
+
+  assert.equal(occurrences(sceneSource, /<Canvas(?:\s|>)/g), 1);
+  assert.equal(
+    occurrences(stormComponentSource, /<Canvas(?:\s|>)/g),
+    0,
+  );
+  assert.match(sceneSource, /frameloop="demand"/);
+  assert.match(sceneSource, /dpr=\{\[1, 1\.4\]\}/);
+  assert.match(
+    sceneSource,
+    /name="dark-pool-retirable-scene"[\s\S]*visible=\{!sceneRetired\}/,
+  );
+  assert.match(
+    sceneSource,
+    /<LotusFragmentStorm[\s\S]*sceneRetired=\{sceneRetired\}/,
+  );
+  assert.match(
+    stormComponentSource,
+    /uStormProgress\.value =\s*stormProgress/,
+  );
+  const frameStart = stormComponentSource.indexOf(
+    "useFrame(() => {",
+  );
+  const frameEnd = stormComponentSource.indexOf(
+    "});",
+    frameStart,
+  );
+  assert.ok(frameStart >= 0 && frameEnd > frameStart);
+  const frameSource = stormComponentSource.slice(
+    frameStart,
+    frameEnd,
+  );
+  assert.doesNotMatch(
+    frameSource,
+    /setState|setMatrixAt|needsUpdate|forEach|\.map\(/,
+  );
+  assert.match(routeSource, /onUpdate: wakeScene/);
+  assert.match(routeSource, /href="#evidence"/);
+  assert.match(routeSource, /data-fragment-storm-covered/);
+  assert.match(routeSource, /petalFinishProgress:\s*1/);
+  assert.doesNotMatch(routeSource, /dispatchDestinationHandoff/);
+});
+
+test("runtime clearing ends with dormant storm layers and stopped demand rendering", async () => {
+  const resources = createLotusFragmentStormResources();
+
+  try {
+    assert.equal(
+      resources.material.uniforms.uClearingProgress.value,
+      0,
+    );
+    assert.match(
+      resources.material.vertexShader,
+      /uClearingProgress/,
+    );
+    assert.match(
+      resources.material.vertexShader,
+      /continuityDistance/,
+    );
+    assert.match(
+      resources.material.vertexShader,
+      /aStormClearingDistance/,
+    );
+  } finally {
+    disposeLotusFragmentStormResources(resources);
+  }
+
+  const [routeSource, sceneSource, stormComponentSource] =
+    await Promise.all([
+      readFile(
+        new URL("../src/components/CinematicRoute.jsx", import.meta.url),
+        "utf8",
+      ),
+      readFile(
+        new URL("../src/components/DarkPoolScene.jsx", import.meta.url),
+        "utf8",
+      ),
+      readFile(
+        new URL(
+          "../src/components/LotusFragmentStorm.jsx",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    ]);
+
+  assert.doesNotMatch(routeSource, /\.addPause\(/);
+  assert.match(routeSource, /petalFinishProgress:\s*1/);
+  assert.match(routeSource, /publishAssembleReady/);
+  assert.match(routeSource, /seekClearing\(requestedProgress\)/);
+  assert.match(routeSource, /demandRenderActive:/);
+  assert.match(routeSource, /destinationCallbackCount:\s*0/);
+  assert.match(
+    stormComponentSource,
+    /uClearingProgress\.value =\s*finishProgress/,
+  );
+  assert.match(
+    stormComponentSource,
+    /isLotusFragmentStormLayerCleared/,
+  );
+  assert.match(stormComponentSource, /visibleLayerCount/);
+  assert.match(stormComponentSource, /dormantLayerCount/);
+  assert.doesNotMatch(
+    stormComponentSource,
+    /setMatrixAt|instanceMatrix\.needsUpdate/,
+  );
+  assert.equal(occurrences(sceneSource, /<Canvas(?:\s|>)/g), 1);
+  assert.match(sceneSource, /frameloop="demand"/);
+});
+
+test("assemble-ready keeps Evidence operable and Lotus controls unfocusable", async () => {
+  const [routeSource, sceneSource, stylesSource] =
+    await Promise.all([
+      readFile(
+        new URL("../src/components/CinematicRoute.jsx", import.meta.url),
+        "utf8",
+      ),
+      readFile(
+        new URL("../src/components/DarkPoolScene.jsx", import.meta.url),
+        "utf8",
+      ),
+      readFile(
+        new URL("../src/cinematic.css", import.meta.url),
+        "utf8",
+      ),
+    ]);
+
+  assert.match(routeSource, /href="#evidence"/);
+  assert.match(routeSource, /data-assemble-ready=/);
+  assert.match(
+    routeSource,
+    /LOTUS_PETAL_TRANSITION_PHASES\[4\],[\s\S]*LOTUS_PETAL_TRANSITION_PHASES\[5\],[\s\S]*LOTUS_PETAL_TRANSITION_PHASES\[6\]/,
+  );
+  assert.match(
+    routeSource,
+    /phase === DARK_POOL_PHASE\.HUB_READY \|\|[\s\S]*phase === DARK_POOL_PHASE\.HUB_TRANSITION_BUSY/,
+  );
+  assert.doesNotMatch(routeSource, /onDestinationHandoff/);
+  assert.doesNotMatch(routeSource, /handoff-ready|handoff-dispatched/);
+  assert.match(sceneSource, /LOTUS_ASSEMBLE_READY_BACKGROUND = "#0b0306"/);
+  assert.match(
+    sceneSource,
+    /sceneRetired[\s\S]*LOTUS_ASSEMBLE_READY_BACKGROUND/,
+  );
+  assert.match(
+    stylesSource,
+    /data-petal-transition-phase="clearing"[\s\S]*\.cinematic-semantic-layer/,
+  );
+  assert.match(
+    stylesSource,
+    /data-petal-transition-phase="assemble-ready"[\s\S]*\.cinematic-semantic-layer/,
+  );
+  assert.match(stylesSource, /background:\s*#0b0306/);
+});
+
+test("runtime cursor attraction reuses one canvas and the existing four fragment draws", async () => {
+  const resources = createLotusFragmentStormResources();
+  try {
+    assert.equal(resources.budget.drawCount, 4);
+    assert.equal(resources.budget.totalCount, 9600);
+    assert.ok(resources.budget.totalCount <= 12800);
+    assert.equal(resources.material.uniforms.uDocumentAssemblyEnabled.value, 0);
+    assert.equal(resources.material.uniforms.uDocumentLooseOpacity.value, 0);
+    assert.ok(resources.material.uniforms.uDocumentCursor.value.isVector2);
+    assert.ok(
+      resources.material.uniforms.uDocumentCohortProgress.value.isVector3,
+    );
+    assert.ok(
+      resources.material.uniforms.uDocumentPageHalfSize.value
+        .isVector2,
+    );
+    LOTUS_FRAGMENT_STORM_LAYER_ORDER.forEach((layer) => {
+      const geometry = resources.layerGeometries[layer];
+      assert.ok(geometry.instanceCount <= 4096);
+      [
+        "aDocumentTarget",
+        "aDocumentOrigin",
+        "aDocumentProfile",
+        "aDocumentScale",
+      ].forEach((attributeName) => {
+        assert.equal(
+          geometry.getAttribute(attributeName).count,
+          geometry.instanceCount,
+        );
+      });
+    });
+  } finally {
+    disposeLotusFragmentStormResources(resources);
+  }
+
+  const [sceneSource, lotusSource, stormSource] =
+    await Promise.all([
+      readFile(
+        new URL(
+          "../src/components/DarkPoolScene.jsx",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+      readFile(
+        new URL(
+          "../src/components/LotusSystem.jsx",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+      readFile(
+        new URL(
+          "../src/components/LotusFragmentStorm.jsx",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    ]);
+
+  assert.equal(occurrences(sceneSource, /<Canvas(?:\s|>)/g), 1);
+  assert.equal(occurrences(lotusSource, /<Canvas(?:\s|>)/g), 0);
+  assert.equal(occurrences(stormSource, /<Canvas(?:\s|>)/g), 0);
+  assert.match(sceneSource, /frameloop="demand"/);
+  assert.match(sceneSource, /dpr=\{\[1, 1\.4\]\}/);
+  assert.match(lotusSource, /uDocumentCohortProgress/);
+  assert.match(stormSource, /uDocumentCohortProgress/);
+  assert.doesNotMatch(
+    `${lotusSource}\n${stormSource}`,
+    /setMatrixAt|instanceMatrix\.needsUpdate/,
+  );
+});
+
+test("held pointer streams from four edges and deposits only inside the activation area", async () => {
+  const [assemblySource, contractSource, stormShaderSource] = await Promise.all([
+    readFile(
+      new URL(
+        "../src/components/LotusDocumentAssembly.jsx",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+    readFile(
+      new URL(
+        "../src/lotusDocumentAssembly.js",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+    readFile(new URL("../src/lotusFragmentStorm.js", import.meta.url), "utf8"),
+  ]);
+
+  assert.match(assemblySource, /event\.button !== 0/);
+  assert.match(assemblySource, /event\.isPrimary === false/);
+  assert.match(assemblySource, /setPointerCapture/);
+  assert.match(assemblySource, /isPointInLotusDocumentActivationArea/);
+  assert.match(assemblySource, /advanceLotusDocumentSwipe/);
+  assert.match(contractSource, /\["top", "right", "bottom", "left"\]/);
+  assert.match(contractSource, /activationPadding:\s*96/);
+  assert.match(contractSource, /activationPaddingMinimum:\s*72/);
+  assert.match(contractSource, /activationPaddingMaximum:\s*128/);
+  assert.match(stormShaderSource, /mix\(\s*aDocumentOrigin,\s*cursorCluster/);
+  assert.match(stormShaderSource, /uDocumentCursorInside/);
+  assert.doesNotMatch(
+    stormShaderSource,
+    /documentCurve|spiral|orbit|lens|cursorRing/i,
+  );
+});
+
+test("three continuous swipes complete while idle hold and short passes cannot", async () => {
+  const [assemblySource, contractSource] = await Promise.all([
+    readFile(
+      new URL(
+        "../src/components/LotusDocumentAssembly.jsx",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+    readFile(
+      new URL(
+        "../src/lotusDocumentAssembly.js",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  ]);
+
+  assert.match(assemblySource, /owner\.continuousHoldSwipes >= 3/);
+  assert.match(assemblySource, /distanceFromExtreme/);
+  assert.match(assemblySource, /action\.extremePoint/);
+  assert.match(assemblySource, /reversalThresholdPixels/);
+  assert.match(contractSource, /actionFillCap:\s*1 \/ 3/);
+  assert.match(contractSource, /fullSwipeThreshold:\s*0\.7/);
+  assert.match(contractSource, /normalizedTravel/);
+  assert.match(contractSource, /targetContribution/);
+  assert.doesNotMatch(contractSource, /durationMinimumSeconds|reverseRate/);
+});
+
+test("activation exit release fade and rehold preserve locked document fill", async () => {
+  const [assemblySource, routeSource, contractSource] =
+    await Promise.all([
+      readFile(
+        new URL(
+          "../src/components/LotusDocumentAssembly.jsx",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+      readFile(
+        new URL(
+          "../src/components/CinematicRoute.jsx",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+      readFile(
+        new URL("../src/lotusDocumentAssembly.js", import.meta.url),
+        "utf8",
+      ),
+    ]);
+
+  assert.match(assemblySource, /advanceLotusLooseFragmentFade/);
+  assert.match(assemblySource, /finalizeCurrentAction\(owner\)/);
+  assert.match(assemblySource, /owner\.looseOpacity = fade\.opacity/);
+  assert.match(assemblySource, /owner\.transientStreamsDormant = fade\.dormant/);
+  assert.match(contractSource, /owner\.cohortProgress\[cohort\] \+= applied/);
+  assert.match(contractSource, /Math\.max\(\s*0,\s*targetContribution - action\.contribution/);
+  assert.doesNotMatch(contractSource, /cohortProgress\[[^\]]+\]\s*-=/);
+  assert.match(assemblySource, /lostpointercapture/);
+  assert.match(assemblySource, /visibilitychange/);
+  assert.match(routeSource, /documentAssemblyRuntimeRef\.current\?\.resetForExit/);
+});
+
+test("Space and Enter each provide three focused virtual swipes without trapping Evidence", async () => {
+  const [assemblySource, routeSource] = await Promise.all([
+    readFile(
+      new URL(
+        "../src/components/LotusDocumentAssembly.jsx",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+    readFile(
+      new URL(
+        "../src/components/CinematicRoute.jsx",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  ]);
+
+  assert.match(assemblySource, /aria-label="Hold and swipe to assemble CV"/);
+  assert.match(
+    assemblySource,
+    /Keyboard: press Space or Enter\s+three times\./,
+  );
+  assert.match(assemblySource, /aria-describedby=/);
+  assert.match(assemblySource, /key === " " \|\| key === "Enter"/);
+  assert.match(assemblySource, /event\.repeat/);
+  assert.match(assemblySource, /pendingKeyRef/);
+  assert.match(assemblySource, /createLotusVirtualSwipe/);
+  assert.match(assemblySource, /virtualSwipeSeconds/);
+  assert.match(
+    assemblySource,
+    /beginLooseFade\(\);\s+needsFrame = owner\.looseOpacity > 0;/,
+  );
+  assert.match(assemblySource, /documentRegionRef\.current\?\.focus/);
+  assert.doesNotMatch(
+    assemblySource,
+    /window\.addEventListener\(\s*["']key(?:down|up)/,
+  );
+  assert.match(routeSource, /href="#evidence"/);
+  assert.match(routeSource, /data-document-assembly-excluded="true"/);
+});
+
+test("document-ready renders the real CV and fallback Evidence links the same PDF", async () => {
+  const [
+    assemblySource,
+    evidenceDataSource,
+    evidenceSource,
+    mainSource,
+    capabilitySource,
+    stylesSource,
+  ] =
+    await Promise.all([
+      readFile(
+        new URL(
+          "../src/components/LotusDocumentAssembly.jsx",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+      readFile(new URL("../src/data/evidence.js", import.meta.url), "utf8"),
+      readFile(
+        new URL(
+          "../src/components/EvidenceIndex.jsx",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+      readFile(new URL("../src/main.jsx", import.meta.url), "utf8"),
+      readFile(
+        new URL(
+          "../src/capabilityPreflight.js",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+      readFile(new URL("../src/cinematic.css", import.meta.url), "utf8"),
+    ]);
+
+  const pdfPath = "/assets/Nguyen-Trung-Kien-CV.pdf";
+  assert.match(assemblySource, new RegExp(pdfPath.replaceAll("/", "\\/")));
+  assert.match(evidenceDataSource, new RegExp(pdfPath.replaceAll("/", "\\/")));
+  assert.match(evidenceDataSource, /id:\s*"cv"[\s\S]*available:\s*true/);
+  assert.match(assemblySource, />\s*Open PDF\s*</);
+  assert.match(assemblySource, />\s*Download CV\s*</);
+  assert.match(assemblySource, /inert=\{locked \? undefined : true\}/);
+  assert.match(assemblySource, /owner\.demandRenderActive = needsFrame/);
+  assert.match(stylesSource, /aspect-ratio:\s*612 \/ 792/);
+  assert.match(stylesSource, /lotus-document-outline-breathe/);
+  assert.match(stylesSource, /--lotus-pdf-sidebar-crop:\s*300px/);
+  assert.match(mainSource, /EvidenceIndex/);
+  assert.match(mainSource, /CinematicRoute/);
+  assert.match(evidenceSource, /href=\{cv\.href\}/);
+  assert.match(evidenceSource, /download>CV/);
+  assert.match(capabilitySource, /REDUCED_MOTION/);
+  assert.match(
+    capabilitySource,
+    /TOUCH_OR_NO_FINE_POINTER/,
+  );
+  assert.match(capabilitySource, /NARROW_VIEWPORT/);
+  assert.doesNotMatch(evidenceSource, /LotusDocumentAssembly/);
 });

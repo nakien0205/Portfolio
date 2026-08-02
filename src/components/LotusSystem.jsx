@@ -3,13 +3,17 @@ import { useFrame, useLoader, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { DARK_POOL_PHASE } from "../darkPoolRuntime.js";
+import { LOTUS_DOCUMENT_ASSEMBLY_DEFAULTS } from "../lotusDocumentAssembly.js";
 import {
+  LOTUS_PETAL_DISSOLVE_COMPLETE,
   configureLotusPetalDissolveMaterial,
   createLotusPetalParticleGeometry,
   createLotusPetalParticleMaterial,
   disposeLotusPetalParticles,
+  setLotusPetalParticleCapture,
   setLotusPetalDissolveProgress,
 } from "../lotusPetalParticles.js";
+import { createLotusPetalEscapeBasis } from "../lotusPetalTransition.js";
 import lotusPetalModelsUrl from "../../lotus_petals.web.glb?url";
 
 const clamp = THREE.MathUtils.clamp;
@@ -92,6 +96,7 @@ function dampFeedback(feedback, key, target, smoothing, delta) {
 
 export default function LotusSystem({
   centerWarmth = 0,
+  documentAssemblyRef,
   interactionRef,
   layout,
   onActivate,
@@ -100,9 +105,13 @@ export default function LotusSystem({
   phase,
   retrievedIds,
   runtimeRef,
+  sceneRetired,
   selectedId,
+  transitionCaptureRef,
+  transitionRef,
 }) {
   const groupRef = useRef(null);
+  const retirableRef = useRef(null);
   const closedShellRef = useRef(null);
   const closedPetalRefs = useRef([]);
   const closedPetalMaterialRefs = useRef([]);
@@ -114,7 +123,18 @@ export default function LotusSystem({
   const petalMaterialRefs = useRef([]);
   const focusMaterialRefs = useRef([]);
   const particleRootRef = useRef(null);
+  const captureScratchRef = useRef({
+    lotusWorldInverse: new THREE.Matrix4(),
+    petalToLotus: new THREE.Matrix4(),
+    centerWorld: new THREE.Vector3(),
+    centerLotus: new THREE.Vector3(),
+    cameraRight: new THREE.Vector3(),
+    cameraUp: new THREE.Vector3(),
+    cameraDepth: new THREE.Vector3(),
+  });
+  const camera = useThree((state) => state.camera);
   const invalidate = useThree((state) => state.invalidate);
+  const size = useThree((state) => state.size);
   const petalModels = useLoader(GLTFLoader, lotusPetalModelsUrl);
   const petalModelNode = petalModels.nodes[PETAL_MODEL_NODE_NAME];
   const petalSourceMaterial =
@@ -148,6 +168,137 @@ export default function LotusSystem({
     [petalTexture],
   );
 
+  useEffect(() => {
+    const safeWidth = Math.max(size.width, 1);
+    const safeHeight = Math.max(size.height, 1);
+    const pageWidth = Math.max(
+      1,
+      Math.min(
+        LOTUS_DOCUMENT_ASSEMBLY_DEFAULTS.readerMaximumWidth,
+        (safeHeight -
+          LOTUS_DOCUMENT_ASSEMBLY_DEFAULTS
+            .readerVerticalClearance *
+            2) *
+          LOTUS_DOCUMENT_ASSEMBLY_DEFAULTS.pageAspect,
+        safeWidth - 96,
+      ),
+    );
+    const pageHeight =
+      pageWidth /
+      LOTUS_DOCUMENT_ASSEMBLY_DEFAULTS.pageAspect;
+    particleMaterial.uniforms.uDocumentAspect.value =
+      safeWidth / safeHeight;
+    particleMaterial.uniforms.uDocumentPageHalfSize.value.set(
+      pageWidth / safeWidth,
+      pageHeight / safeHeight,
+    );
+    invalidate();
+  }, [
+    invalidate,
+    particleMaterial,
+    size.height,
+    size.width,
+  ]);
+
+  useEffect(() => {
+    if (
+      !transitionCaptureRef ||
+      typeof transitionCaptureRef !== "object"
+    ) {
+      return undefined;
+    }
+
+    const captureSelectedPetal = (destinationId) => {
+      const destinationIndex = layout?.petals.findIndex(
+        (petal) => petal.id === destinationId,
+      );
+      const lotusRoot = groupRef.current;
+      const selectedPetal =
+        destinationIndex >= 0
+          ? petalRefs.current[destinationIndex]
+          : null;
+      const lotusCenter = coreRef.current;
+
+      if (!lotusRoot || !selectedPetal || !lotusCenter) {
+        return null;
+      }
+
+      lotusRoot.updateWorldMatrix(true, true);
+      camera.updateWorldMatrix(true, false);
+      const scratch = captureScratchRef.current;
+      scratch.lotusWorldInverse
+        .copy(lotusRoot.matrixWorld)
+        .invert();
+      scratch.petalToLotus.multiplyMatrices(
+        scratch.lotusWorldInverse,
+        selectedPetal.matrixWorld,
+      );
+      lotusCenter.getWorldPosition(scratch.centerWorld);
+      scratch.centerLotus
+        .copy(scratch.centerWorld)
+        .applyMatrix4(scratch.lotusWorldInverse);
+      scratch.cameraRight
+        .setFromMatrixColumn(camera.matrixWorld, 0)
+        .transformDirection(scratch.lotusWorldInverse);
+      scratch.cameraUp
+        .setFromMatrixColumn(camera.matrixWorld, 1)
+        .transformDirection(scratch.lotusWorldInverse);
+      scratch.cameraDepth
+        .setFromMatrixColumn(camera.matrixWorld, 2)
+        .transformDirection(scratch.lotusWorldInverse);
+      const petalToLotusMatrix =
+        scratch.petalToLotus.toArray();
+      const lotusCenterPosition =
+        scratch.centerLotus.toArray();
+      const escapeBasis = createLotusPetalEscapeBasis({
+        cameraRight: scratch.cameraRight.toArray(),
+        cameraUp: scratch.cameraUp.toArray(),
+        cameraDepth: scratch.cameraDepth.toArray(),
+        petalToLotusMatrix,
+        lotusPlaneNormal: [0, 1, 0],
+        lotusCenter: lotusCenterPosition,
+      });
+
+      return {
+        destinationId,
+        petalToLotusMatrix,
+        lotusCenter: lotusCenterPosition,
+        escapeBasis,
+      };
+    };
+
+    transitionCaptureRef.current = captureSelectedPetal;
+    return () => {
+      if (
+        transitionCaptureRef.current === captureSelectedPetal
+      ) {
+        transitionCaptureRef.current = null;
+      }
+    };
+  }, [camera, layout, transitionCaptureRef]);
+
+  useEffect(() => {
+    const transitionState = transitionRef?.current?.state;
+    if (
+      !selectedId ||
+      transitionState?.selectionSnapshot.destinationId !==
+        selectedId
+    ) {
+      return;
+    }
+
+    setLotusPetalParticleCapture(
+      particleMaterial,
+      transitionState.sourceCapture,
+    );
+    invalidate();
+  }, [
+    invalidate,
+    particleMaterial,
+    selectedId,
+    transitionRef,
+  ]);
+
   useEffect(
     () => () => {
       disposeLotusPetalParticles(
@@ -166,6 +317,78 @@ export default function LotusSystem({
   );
 
   useFrame((_, rawDelta) => {
+    const assemblyOwner =
+      documentAssemblyRef?.current ??
+      transitionRef?.current?.state?.documentAssembly
+        ?? null;
+    const documentAssemblyProgress =
+      assemblyOwner?.documentAssemblyProgress ?? 0;
+    const finishProgress =
+      transitionRef?.current?.state?.progress
+        ?.petalFinishProgress ?? 0;
+    const handoffProgress =
+      assemblyOwner?.handoffProgress ?? 0;
+    const looseOpacity = assemblyOwner?.looseOpacity ?? 0;
+    const assemblyEnabled =
+      sceneRetired &&
+      Boolean(selectedId) &&
+      finishProgress >= 1 &&
+      assemblyOwner !== null;
+    const assemblyActive =
+      assemblyEnabled &&
+      handoffProgress < 0.999 &&
+      (looseOpacity > 0.004 ||
+        documentAssemblyProgress > 0.00001);
+    const cursor = assemblyOwner?.cursor ?? [0, 0];
+    const cohortProgress =
+      assemblyOwner?.cohortProgress ?? [0, 0, 0];
+    const cohortAxis = assemblyOwner?.cohortAxis ?? [0, 0, 0];
+    const cohortDirection =
+      assemblyOwner?.cohortDirection ?? [1, 1, 1];
+    const uniforms = particleMaterial.uniforms;
+    uniforms.uDocumentAssemblyEnabled.value =
+      assemblyEnabled ? 1 : 0;
+    uniforms.uDocumentCursor.value.set(cursor[0], cursor[1]);
+    uniforms.uDocumentCursorInside.value =
+      assemblyOwner?.cursorInsideActivation ? 1 : 0;
+    uniforms.uDocumentStreamTime.value =
+      assemblyOwner?.streamTime ?? 0;
+    uniforms.uDocumentLooseOpacity.value = looseOpacity;
+    uniforms.uDocumentCohortProgress.value.set(
+      cohortProgress[0],
+      cohortProgress[1],
+      cohortProgress[2],
+    );
+    uniforms.uDocumentCohortAxis.value.set(
+      cohortAxis[0],
+      cohortAxis[1],
+      cohortAxis[2],
+    );
+    uniforms.uDocumentCohortDirection.value.set(
+      cohortDirection[0],
+      cohortDirection[1],
+      cohortDirection[2],
+    );
+    uniforms.uDocumentHandoffProgress.value = handoffProgress;
+
+    if (sceneRetired) {
+      if (retirableRef.current) {
+        retirableRef.current.visible = false;
+      }
+      if (particleRootRef.current) {
+        particleRootRef.current.visible = assemblyActive;
+      }
+      if (assemblyActive) {
+        uniforms.uDissolveProgress.value =
+          LOTUS_PETAL_DISSOLVE_COMPLETE;
+        uniforms.uEscapeProgress.value = 1;
+      }
+      return;
+    }
+
+    if (retirableRef.current) {
+      retirableRef.current.visible = true;
+    }
     if (!groupRef.current || !layout) {
       return;
     }
@@ -277,9 +500,17 @@ export default function LotusSystem({
     });
 
     const localOpen = smoothstep(runtime.open, 0, 0.82);
+    const transitionProgress =
+      transitionRef?.current?.state?.progress;
     const petalDissolveProgress =
       phase === DARK_POOL_PHASE.HUB_TRANSITION_BUSY
-        ? Math.max(runtime.petalDissolveProgress ?? 0, 0)
+        ? transitionProgress
+          ? clamp(
+              transitionProgress.petalDissolveProgress ?? 0,
+              0,
+              1,
+            ) * LOTUS_PETAL_DISSOLVE_COMPLETE
+          : Math.max(runtime.petalDissolveProgress ?? 0, 0)
         : 0;
     const petalReturnOpacity =
       phase === DARK_POOL_PHASE.HUB_TRANSITION_BUSY
@@ -356,38 +587,37 @@ export default function LotusSystem({
           delta,
         ) || feedbackMoving;
 
-      root.position.x = damp(
-        root.position.x,
-        THREE.MathUtils.lerp(
-          config.closed.position[0],
-          config.open.position[0],
-          localOpen,
-        ),
-        8,
-        delta,
-      );
-      root.position.y = damp(
-        root.position.y,
-        THREE.MathUtils.lerp(
-          config.closed.position[1],
-          config.open.position[1],
-          localOpen,
-        ),
-        8,
-        delta,
-      );
-      root.position.z = damp(
-        root.position.z,
-        THREE.MathUtils.lerp(
-          config.closed.position[2],
-          config.open.position[2],
-          localOpen,
-        ),
-        8,
-        delta,
-      );
-
       if (!selected) {
+        root.position.x = damp(
+          root.position.x,
+          THREE.MathUtils.lerp(
+            config.closed.position[0],
+            config.open.position[0],
+            localOpen,
+          ),
+          8,
+          delta,
+        );
+        root.position.y = damp(
+          root.position.y,
+          THREE.MathUtils.lerp(
+            config.closed.position[1],
+            config.open.position[1],
+            localOpen,
+          ),
+          8,
+          delta,
+        );
+        root.position.z = damp(
+          root.position.z,
+          THREE.MathUtils.lerp(
+            config.closed.position[2],
+            config.open.position[2],
+            localOpen,
+          ),
+          8,
+          delta,
+        );
         petal.rotation.x = damp(
           petal.rotation.x,
           THREE.MathUtils.lerp(
@@ -502,20 +732,20 @@ export default function LotusSystem({
 
     if (particleRoot && selectedPetal && selectedPetalMaterial) {
       particleRoot.visible = particlesActive;
-      particleRoot.position.copy(selectedPetal.position);
-      particleRoot.rotation.copy(selectedPetal.rotation);
-      particleRoot.scale.copy(selectedPetal.scale);
 
       particleMaterial.uniforms.uColor.value.copy(
         selectedPetalMaterial.color,
       );
       particleMaterial.uniforms.uEmissive.value =
         selectedPetalMaterial.emissiveIntensity;
-      particleMaterial.uniforms.uProgress.value =
+      particleMaterial.uniforms.uDissolveProgress.value =
         petalDissolveProgress;
+      particleMaterial.uniforms.uEscapeProgress.value =
+        transitionProgress?.petalEscapeProgress ?? 0;
     } else if (particleRoot) {
       particleRoot.visible = false;
-      particleMaterial.uniforms.uProgress.value = 0;
+      particleMaterial.uniforms.uDissolveProgress.value = 0;
+      particleMaterial.uniforms.uEscapeProgress.value = 0;
     }
 
     if (feedbackMoving) {
@@ -577,56 +807,59 @@ export default function LotusSystem({
 
   return (
     <group ref={groupRef} position={[0, -0.64, 0]} scale={0.88}>
-      <group
-        ref={closedShellRef}
-        name="lotus-original-closed-shell"
-      >
-        {ORIGINAL_CLOSED_LOTUS_SHELL.map((config, index) => (
-          <group
-            key={config.id}
-            rotation={[0, config.angle, 0]}
-          >
-            <mesh
-              ref={(node) => {
-                closedPetalRefs.current[index] = node;
-              }}
-              name={`lotus-closed-petal:${config.id}`}
-              raycast={interactive ? PETAL_RAYCAST : NO_RAYCAST}
-              rotation={[CLOSED_PETAL_ROTATION, 0, 0]}
-              scale={[
-                config.scale * CLOSED_PETAL_WIDTH_SCALE,
-                config.scale,
-                config.scale * CLOSED_PETAL_DEPTH_SCALE,
-              ]}
-              onPointerOver={blockDecorativePointer}
-              onPointerMove={blockDecorativePointer}
-              onPointerDown={blockDecorativePointer}
-              onPointerUp={blockDecorativePointer}
-              onClick={blockDecorativePointer}
+      <group ref={retirableRef} visible={!sceneRetired}>
+        <group
+          ref={closedShellRef}
+          name="lotus-original-closed-shell"
+        >
+          {ORIGINAL_CLOSED_LOTUS_SHELL.map((config, index) => (
+            <group
+              key={config.id}
+              rotation={[0, config.angle, 0]}
             >
-              <primitive
-                object={budPetalGeometry}
-                attach="geometry"
-              />
-              <meshStandardMaterial
+              <mesh
                 ref={(node) => {
-                  closedPetalMaterialRefs.current[index] = node;
+                  closedPetalRefs.current[index] = node;
                 }}
-                color={config.color}
-                map={petalTexture}
-                emissive="#fff0f4"
-                emissiveMap={petalTexture}
-                emissiveIntensity={0.06}
-                roughness={0.6}
-                metalness={0}
-                side={THREE.DoubleSide}
-              />
-            </mesh>
-          </group>
-        ))}
-      </group>
+                name={`lotus-closed-petal:${config.id}`}
+                raycast={
+                  interactive ? PETAL_RAYCAST : NO_RAYCAST
+                }
+                rotation={[CLOSED_PETAL_ROTATION, 0, 0]}
+                scale={[
+                  config.scale * CLOSED_PETAL_WIDTH_SCALE,
+                  config.scale,
+                  config.scale * CLOSED_PETAL_DEPTH_SCALE,
+                ]}
+                onPointerOver={blockDecorativePointer}
+                onPointerMove={blockDecorativePointer}
+                onPointerDown={blockDecorativePointer}
+                onPointerUp={blockDecorativePointer}
+                onClick={blockDecorativePointer}
+              >
+                <primitive
+                  object={budPetalGeometry}
+                  attach="geometry"
+                />
+                <meshStandardMaterial
+                  ref={(node) => {
+                    closedPetalMaterialRefs.current[index] = node;
+                  }}
+                  color={config.color}
+                  map={petalTexture}
+                  emissive="#fff0f4"
+                  emissiveMap={petalTexture}
+                  emissiveIntensity={0.06}
+                  roughness={0.6}
+                  metalness={0}
+                  side={THREE.DoubleSide}
+                />
+              </mesh>
+            </group>
+          ))}
+        </group>
 
-      {layout.petals.map((config, index) => (
+        {layout.petals.map((config, index) => (
         <group
           key={config.id}
           ref={(node) => {
@@ -740,28 +973,31 @@ export default function LotusSystem({
               />
             </mesh>
           </mesh>
-          {selectedId === config.id ? (
-            <group
-              ref={particleRootRef}
-              name={`lotus-petal-particles:${config.id}`}
-              visible={false}
-              dispose={null}
-            >
-              <mesh
-                name={`lotus-petal-particle-cloud:${config.id}`}
-                geometry={particleGeometry}
-                material={particleMaterial}
-                raycast={NO_RAYCAST}
-                frustumCulled={false}
-              />
-            </group>
-          ) : null}
         </group>
-      ))}
+        ))}
+      </group>
+
+      {selectedId ? (
+        <group
+          ref={particleRootRef}
+          name={`lotus-petal-particles:${selectedId}`}
+          visible={false}
+          dispose={null}
+        >
+          <mesh
+            name={`lotus-petal-particle-cloud:${selectedId}`}
+            geometry={particleGeometry}
+            material={particleMaterial}
+            raycast={NO_RAYCAST}
+            frustumCulled={false}
+          />
+        </group>
+      ) : null}
 
       <mesh
         ref={coreRef}
         name="lotus-center"
+        visible={!sceneRetired}
         position={[0, 0.18, 0]}
         raycast={NO_RAYCAST}
         scale={0.38}
@@ -781,6 +1017,7 @@ export default function LotusSystem({
       <mesh
         ref={hitRef}
         name="lotus-opening-hit-area"
+        visible={!sceneRetired}
         position={[0, 0.72, 0]}
         raycast={openingInteractive ? PETAL_RAYCAST : NO_RAYCAST}
         scale={[1.05, 1.4, 1.05]}
