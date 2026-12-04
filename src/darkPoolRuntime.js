@@ -4,22 +4,17 @@ export const DARK_POOL_RENDERER_OPTIONS = Object.freeze({
   powerPreference: "high-performance",
 });
 
-export const DARK_POOL_PHASE = Object.freeze({
-  DORMANT: "scene-dormant",
-  OPENING: "opening",
-  HUB_READY: "hub-ready",
-  HUB_TRANSITION_BUSY: "hub-transition-busy",
-});
-
 export const DARK_POOL_CAMERA = Object.freeze({
   target: Object.freeze([0, 0.1, 0]),
   orbitDistance: 5.4,
-  dormantElevationDegrees: 30,
+  // The opening frames the whole night pond; the hub view moves back in.
+  dormantDistanceScale: 1.6,
+  dormantElevationDegrees: 46,
   activatedElevationDegrees: 90,
   activatedFramingAspect: 0.86,
   fovDegrees: 42,
-  fogNear: 4.8,
-  fogFar: 10,
+  fogNear: 5.6,
+  fogFar: 11,
 });
 
 export const DARK_POOL_WATER = Object.freeze({
@@ -145,7 +140,8 @@ export function getDarkPoolCameraDistance(aspect, topDownProgress) {
 
   return (
     DARK_POOL_CAMERA.orbitDistance *
-    (1 + (activatedScale - 1) * progress)
+    (DARK_POOL_CAMERA.dormantDistanceScale +
+      (activatedScale - DARK_POOL_CAMERA.dormantDistanceScale) * progress)
   );
 }
 

@@ -11,17 +11,13 @@ import {
   CINEMATIC_PREVIEW_PARAMETER,
   CINEMATIC_PREVIEW_VALUE,
   resolveDevelopmentCinematicPreview,
-  resolveLotusHubPreview,
 } from "../src/cinematicPreview.js";
 import { CAPABILITY_REASON, CAPABILITY_RESULT } from "../src/capabilityPreflight.js";
 import {
-  DARK_POOL_CAMERA,
   DARK_POOL_LIGHT,
   DARK_POOL_RENDERER_OPTIONS,
   DARK_POOL_WATER,
   getDarkPoolPointerStroke,
-  getDarkPoolCameraDistance,
-  getDarkPoolCameraPosition,
   supportsDarkPoolWebGL,
 } from "../src/darkPoolRuntime.js";
 import { PORTFOLIO_ROUTES } from "../src/route.js";
@@ -35,9 +31,8 @@ const vite = await createServer({
 
 const {
   default: CinematicRoute,
-  DARK_POOL_PHASE,
-  canActivateDarkPool,
-  createDarkPoolMotionState,
+  ROCKET_PHASE,
+  createJourneyMotionState,
 } = await vite.ssrLoadModule("/src/components/CinematicRoute.jsx");
 
 after(async () => {
@@ -86,82 +81,23 @@ test("the development preview is explicit and direct evidence intent still wins"
   assert.equal(resolveDevelopmentCinematicPreview(undefined), null);
 });
 
-test("the Dark Pool activation boundary is explicit and idempotent", () => {
-  const motion = createDarkPoolMotionState();
-  assert.deepEqual(motion, {
-    phase: DARK_POOL_PHASE.DORMANT,
-    pointerX: 0,
-    pointerY: 0,
-    pointerActive: 0,
-    pointerEventSequence: 0,
-    pointerEventTime: 0,
-    waterResetSequence: 0,
-    hover: 0,
-    focus: 0,
-    cue: 0,
-    recognition: 0,
-    pressure: 0,
-    rise: 0,
-    cameraTopDown: 0,
-    open: 0,
-    settle: 0,
-    petalDissolveProgress: 0,
-    petalReturnOpacity: 1,
-  });
-  assert.equal(canActivateDarkPool(DARK_POOL_PHASE.DORMANT, true), true);
-  assert.equal(canActivateDarkPool(DARK_POOL_PHASE.DORMANT, false), false);
-  assert.equal(canActivateDarkPool(DARK_POOL_PHASE.OPENING, true), false);
-  assert.equal(canActivateDarkPool(DARK_POOL_PHASE.HUB_READY, true), false);
-  assert.equal(
-    canActivateDarkPool(DARK_POOL_PHASE.HUB_TRANSITION_BUSY, true),
-    false,
-  );
-});
-
-test("the Dark Pool camera contract is 30 degrees before activation and 90 degrees after", () => {
-  const dormantPosition = getDarkPoolCameraPosition(
-    DARK_POOL_CAMERA.dormantElevationDegrees,
-  );
-  const activatedPosition = getDarkPoolCameraPosition(
-    DARK_POOL_CAMERA.activatedElevationDegrees,
-  );
-
-  function elevationFromPosition([x, y, z]) {
-    return (
-      (Math.atan2(
-        y - DARK_POOL_CAMERA.target[1],
-        Math.hypot(x, z),
-      ) *
-        180) /
-      Math.PI
-    );
+test("the cinematic route starts at the pond with the journey at rest", () => {
+  const motion = createJourneyMotionState();
+  assert.equal(motion.phase, ROCKET_PHASE.POND);
+  for (const key of [
+    "toRocket",
+    "ignition",
+    "lift",
+    "separation",
+    "speedLines",
+    "letterbox",
+    "launchClock",
+    "reflectionHover",
+    "rocketHover",
+    "pointerActive",
+  ]) {
+    assert.equal(motion[key], 0, key);
   }
-
-  assert.equal(DARK_POOL_CAMERA.dormantElevationDegrees, 30);
-  assert.equal(DARK_POOL_CAMERA.activatedElevationDegrees, 90);
-  assert.equal(DARK_POOL_CAMERA.fovDegrees, 42);
-  assert.ok(
-    Math.abs(elevationFromPosition(dormantPosition) - 30) < 1e-10,
-  );
-  assert.ok(
-    Math.abs(elevationFromPosition(activatedPosition) - 90) < 1e-10,
-  );
-  assert.ok(Math.abs(activatedPosition[0]) < Number.EPSILON);
-  assert.ok(Math.abs(activatedPosition[2]) < Number.EPSILON * 10);
-
-  const portraitAspect = 390 / 844;
-  assert.equal(
-    getDarkPoolCameraDistance(portraitAspect, 0),
-    DARK_POOL_CAMERA.orbitDistance,
-  );
-  assert.ok(
-    getDarkPoolCameraDistance(portraitAspect, 1) >
-      DARK_POOL_CAMERA.orbitDistance,
-  );
-  assert.equal(
-    getDarkPoolCameraDistance(16 / 9, 1),
-    DARK_POOL_CAMERA.orbitDistance,
-  );
 });
 
 test("the Dark Pool water budget is desktop-first, bounded, and able to settle", () => {
@@ -339,143 +275,22 @@ test("the WebGL probe gates Canvas without mounting an effectful Canvas fallback
 test("the cinematic shell remains semantic, sparse, and silent", () => {
   const markup = renderToStaticMarkup(
     React.createElement(CinematicRoute, {
-      hubPreview: resolveLotusHubPreview(
-        createPreviewWindow("?hubFixture=odd"),
-      ),
       onExitToEvidence() {},
     }),
   );
 
   assert.equal(occurrences(markup, /<h1(?:\s|>)/g), 1);
   assert.equal(occurrences(markup, /<a(?:\s|>)/g), 1);
-  assert.equal(occurrences(markup, /<button(?:\s|>)/g), 1);
-  assert.match(markup, />Lotus experience<\/h1>/);
+  // Look at the rocket, plus the sound toggle (pass 10). Sound starts on
+  // but nothing plays until the sun dive, which only a click starts.
+  assert.equal(occurrences(markup, /<button(?:\s|>)/g), 2);
+  assert.match(markup, /aria-label="Sound" aria-pressed="true"/);
+  assert.match(markup, />Night pond<\/h1>/);
   assert.match(markup, /href="#evidence"/);
-  assert.match(markup, /aria-label="Open the lotus"/);
+  assert.match(markup, />Look at the rocket<\/button>/);
   assert.match(markup, /disabled=""/);
   assert.equal(occurrences(markup, /<canvas(?:\s|>)/g), 0);
   assert.equal(occurrences(markup, /<audio(?:\s|>)/g), 0);
   assert.equal(occurrences(markup, /<img(?:\s|>)/g), 0);
-  assert.doesNotMatch(
-    markup,
-    /move|hover|find|discover|click|begin|destination|progress|sound/i,
-  );
-});
-
-test("the cinematic boot graph is lazy, one-canvas, and isolated from retired work", async () => {
-  const [mainSource, previewSource, routeSource, shellSource, sceneSource, styles] =
-    await Promise.all([
-      readFile(new URL("../src/main.jsx", import.meta.url), "utf8"),
-      readFile(new URL("../src/cinematicPreview.js", import.meta.url), "utf8"),
-      readFile(new URL("../src/route.js", import.meta.url), "utf8"),
-      readFile(
-        new URL("../src/components/CinematicRoute.jsx", import.meta.url),
-        "utf8",
-      ),
-      readFile(
-        new URL("../src/components/DarkPoolScene.jsx", import.meta.url),
-        "utf8",
-      ),
-      readFile(new URL("../src/cinematic.css", import.meta.url), "utf8"),
-    ]);
-
-  assert.match(mainSource, /import\.meta\.env\.DEV/);
-  assert.match(mainSource, /import\("\.\/components\/CinematicRoute\.jsx"\)/);
-  assert.match(mainSource, /await import\(\s*"\.\/cinematicPreview\.js"/);
-  assert.doesNotMatch(mainSource, /^import .+CinematicRoute/m);
-  assert.doesNotMatch(mainSource, /from "gsap"|from "@react-three\/fiber"|from "three"/);
-  assert.doesNotMatch(previewSource, /gsap|@react-three\/fiber|from "three"/);
-  assert.doesNotMatch(routeSource, /gsap|@react-three\/fiber|from "three"/);
-
-  assert.match(shellSource, /from "gsap"/);
-  assert.match(shellSource, /from "@gsap\/react"/);
-  assert.match(shellSource, /lazy\(\(\) => import\("\.\/DarkPoolScene\.jsx"\)\)/);
-  assert.match(shellSource, /motion\.pointerEventTime = event\.timeStamp/);
-  assert.match(shellSource, /onPointerMoveCapture=\{handlePointerMove\}/);
-  assert.match(shellSource, /onPointerEnter=\{resetTransientIntent\}/);
-  assert.match(shellSource, /motionRef\.current\.waterResetSequence \+= 1/);
-  assert.match(
-    shellSource,
-    /window\.addEventListener\("blur", resetWaterInteraction\)/,
-  );
-  assert.doesNotMatch(shellSource, /ScrollTrigger|SignalScene|\.\/App|AudioContext|\/assets\//);
-
-  assert.match(sceneSource, /from "@react-three\/fiber"/);
-  assert.match(sceneSource, /from "three"/);
-  assert.match(sceneSource, /GPUComputationRenderer/);
-  assert.match(sceneSource, /textureWater/);
-  assert.match(sceneSource, /getCurrentRenderTarget/);
-  assert.match(sceneSource, /gpuCompute\?\.dispose\(\)/);
-  assert.match(sceneSource, /activity\.remainingSteps/);
-  assert.match(sceneSource, /uStrokeStartUv/);
-  assert.match(sceneSource, /uStrokeEndUv/);
-  assert.match(sceneSource, /uStrokeDirection/);
-  assert.match(sceneSource, /float velocity = waterState\.g/);
-  assert.match(sceneSource, /velocity \+= directionalImpulse/);
-  assert.match(sceneSource, /height \+= velocity/);
-  assert.match(sceneSource, /compactKernel/);
-  assert.match(sceneSource, /readHeightSmooth/);
-  assert.match(sceneSource, /runtime\.waterResetSequence/);
-  assert.match(
-    sceneSource,
-    /pointerInputEnabled = motion\.phase === DARK_POOL_PHASE\.DORMANT/,
-  );
-  assert.match(
-    sceneSource,
-    /targetResponse = pointerInputEnabled \? motion\.pointerActive : 0/,
-  );
-  assert.match(sceneSource, /uCursorLightPosition/);
-  assert.match(sceneSource, /uCursorSurfacePosition/);
-  assert.match(sceneSource, /uCursorLightStrength/);
-  assert.match(sceneSource, /vWorldPosition/);
-  assert.match(sceneSource, /vWorldNormal/);
-  assert.match(sceneSource, /waterFresnel/);
-  assert.match(sceneSource, /contactShadow/);
-  assert.match(sceneSource, /reflectionRay/);
-  assert.match(sceneSource, /reflectionClosestOffset/);
-  assert.match(sceneSource, /reflectionMask/);
-  assert.match(sceneSource, /cursorLight\.targetPosition\.copy\(pearlIntersection\)/);
-  assert.match(sceneSource, /cursorLight\.targetSurfacePosition\.set/);
-  assert.match(
-    sceneSource,
-    /targetSurfacePosition\.set\(\s*pearlIntersection\.x,[\s\S]+pearlIntersection\.z/,
-  );
-  assert.match(sceneSource, /raycastState\.pearlPlane/);
-  assert.match(sceneSource, /runtime\.lightProximity/);
-  assert.match(sceneSource, /cursorLight\.hasSurfaceTarget = false/);
-  assert.match(
-    sceneSource,
-    /pointerActive && cursorLight\.hasSurfaceTarget \? 1 : 0/,
-  );
-  assert.match(
-    sceneSource,
-    /strength \* DARK_POOL_LIGHT\.pointIntensity/,
-  );
-  assert.match(sceneSource, /createPearlHaloTexture/);
-  assert.ok(occurrences(sceneSource, /depthTest=\{false\}/g) >= 2);
-  assert.ok(occurrences(sceneSource, /fog=\{false\}/g) >= 2);
-  assert.match(sceneSource, /<WaterSurface[\s\S]+<CursorPearl/);
-  assert.equal(occurrences(sceneSource, /<Canvas(?:\s|>)/g), 1);
-  assert.match(sceneSource, /frameloop="demand"/);
-  assert.match(sceneSource, /dpr=\{\[1, 1\.4\]\}/);
-  assert.match(sceneSource, /1\.0 - smoothstep\(0\.2, 0\.72, radius\)/);
-  assert.match(sceneSource, /supportsDarkPoolWebGL/);
-  assert.doesNotMatch(
-    sceneSource,
-    /float ring =|uniform vec2 uPointer|localField|uDisturbance/,
-  );
-  assert.doesNotMatch(
-    sceneSource,
-    /pointerEnterStrength|cueTriggered|pressureTriggered|activity\.energy|flowDivergence|heightGradient|strokeHeightRatio|waterState\.gb/,
-  );
-  assert.doesNotMatch(sceneSource, /fallback=\{<Runtime/);
-  assert.doesNotMatch(sceneSource, /function LocalLight/);
-  assert.doesNotMatch(sceneSource, /distributionGgx|geometrySmith/);
-  assert.doesNotMatch(
-    sceneSource,
-    /Reflector|EffectComposer|UnrealBloomPass|@react-three\/postprocessing/,
-  );
-  assert.doesNotMatch(sceneSource, /useState|SignalParticles|ScrollTrigger|AudioContext|\/assets\//);
-  assert.match(styles, /data-cinematic-phase="scene-dormant"[\s\S]+cursor:\s*none/);
-  assert.doesNotMatch(styles, /animation\s*:|@keyframes/);
+  assert.doesNotMatch(markup, /lotus|petal/i);
 });

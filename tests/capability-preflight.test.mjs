@@ -121,24 +121,132 @@ test("a thrown signal read fails safely to evidence", () => {
   });
 });
 
-test("production reads only approved cheap signals and leaves unresolved checks unknown", () => {
-  const desktopWindow = {
+function createDesktopWindow({
+  screenWidth = 1920,
+  screenHeight = 1080,
+  pixelRatio = 1,
+  innerWidth = 1920,
+  innerHeight = 950,
+  webgl2 = true,
+  cores = 8,
+  memory = 8,
+} = {}) {
+  let lostContexts = 0;
+
+  return {
+    matchMedia(query) {
+      return { matches: query === "(pointer: fine)" };
+    },
+    screen: { width: screenWidth, height: screenHeight },
+    devicePixelRatio: pixelRatio,
+    innerWidth,
+    innerHeight,
+    navigator: { hardwareConcurrency: cores, deviceMemory: memory },
+    document: {
+      createElement() {
+        return {
+          getContext(kind) {
+            if (kind !== "webgl2" || !webgl2) return null;
+            return {
+              getExtension(name) {
+                return name === "WEBGL_lose_context"
+                  ? { loseContext: () => (lostContexts += 1) }
+                  : null;
+              },
+            };
+          },
+        };
+      },
+    },
+    get lostContexts() {
+      return lostContexts;
+    },
+  };
+}
+
+test("a Full HD desktop with WebGL 2 and enough cores is admitted to cinema", () => {
+  const desktopWindow = createDesktopWindow();
+  const signals = readProductionCapabilitySignals(desktopWindow, false);
+
+  assert.deepEqual(signals, fullyEligibleSignals);
+  assert.equal(Object.isFrozen(signals), true);
+  assert.equal(desktopWindow.lostContexts, 1, "the WebGL probe is released");
+  assert.deepEqual(resolveCapabilityPreflight(signals), {
+    result: CAPABILITY_RESULT.CINEMATIC_DARK_POOL,
+    reason: CAPABILITY_REASON.CINEMATIC_ELIGIBLE,
+  });
+});
+
+test("Full HD is judged in physical pixels, so display scaling still passes", () => {
+  const scaledLaptop = createDesktopWindow({
+    screenWidth: 1536,
+    screenHeight: 864,
+    pixelRatio: 1.25,
+    innerWidth: 1536,
+    innerHeight: 730,
+  });
+
+  assert.equal(
+    readProductionCapabilitySignals(scaledLaptop, false).viewport,
+    CAPABILITY_SIGNAL.PASS,
+  );
+});
+
+test("production device checks bind to their own evidence reasons", () => {
+  [
+    {
+      name: "below Full HD screen",
+      overrides: { screenWidth: 1600, screenHeight: 900, innerWidth: 1600 },
+      reason: CAPABILITY_REASON.NARROW_VIEWPORT,
+    },
+    {
+      name: "half-width window on a Full HD screen",
+      overrides: { innerWidth: 960 },
+      reason: CAPABILITY_REASON.NARROW_VIEWPORT,
+    },
+    {
+      name: "no WebGL 2",
+      overrides: { webgl2: false },
+      reason: CAPABILITY_REASON.WEBGL_UNAVAILABLE,
+    },
+    {
+      name: "too few cores",
+      overrides: { cores: 2 },
+      reason: CAPABILITY_REASON.RUNTIME_CONSTRAINED,
+    },
+    {
+      name: "low reported memory",
+      overrides: { memory: 2 },
+      reason: CAPABILITY_REASON.RUNTIME_CONSTRAINED,
+    },
+  ].forEach(({ name, overrides, reason }) => {
+    assert.equal(
+      resolveCapabilityPreflight(
+        readProductionCapabilitySignals(createDesktopWindow(overrides), false),
+      ).reason,
+      reason,
+      name,
+    );
+  });
+});
+
+test("unreported memory does not block cinema, but unreadable devices stay uncertain", () => {
+  assert.equal(
+    readProductionCapabilitySignals(
+      createDesktopWindow({ memory: undefined }),
+      false,
+    ).runtime,
+    CAPABILITY_SIGNAL.PASS,
+  );
+
+  const pointerOnlyWindow = {
     matchMedia(query) {
       return { matches: query === "(pointer: fine)" };
     },
   };
-  const signals = readProductionCapabilitySignals(desktopWindow, false);
+  const signals = readProductionCapabilitySignals(pointerOnlyWindow, false);
 
-  assert.deepEqual(signals, {
-    explicitEvidenceIntent: false,
-    motion: CAPABILITY_SIGNAL.PASS,
-    input: CAPABILITY_SIGNAL.PASS,
-    viewport: CAPABILITY_SIGNAL.UNKNOWN,
-    webgl: CAPABILITY_SIGNAL.UNKNOWN,
-    runtime: CAPABILITY_SIGNAL.UNKNOWN,
-    certainty: CAPABILITY_SIGNAL.UNKNOWN,
-  });
-  assert.equal(Object.isFrozen(signals), true);
+  assert.equal(signals.certainty, CAPABILITY_SIGNAL.UNKNOWN);
   assert.deepEqual(resolveCapabilityPreflight(signals), {
     result: CAPABILITY_RESULT.EVIDENCE_INDEX,
     reason: CAPABILITY_REASON.CAPABILITY_UNCERTAIN,

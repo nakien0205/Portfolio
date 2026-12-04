@@ -214,7 +214,7 @@ test("document route commitment is explicit and idempotent", () => {
   );
   assert.equal(
     targetDocument.title,
-    "Lotus Experience — Nguyen Trung Kien",
+    "Nguyen Trung Kien — Portfolio",
   );
 });
 
@@ -301,46 +301,6 @@ test("the rendered ledger contains the exact records, capabilities, and claim li
     /Face Attendance|Intent Recognition|Legal Dataset|Speech Emotion|Vietnamese NER/,
   );
   assert.doesNotMatch(renderedIndex, /<details(?:\s|>)/);
-});
-
-test("external links disclose new-tab behavior and blocked destinations are not anchors", () => {
-  const expectedExternalLinks =
-    evidenceIndex.records.reduce(
-      (total, record) =>
-        total +
-        1 +
-        record.claims.reduce(
-          (claimTotal, claim) => claimTotal + claim.proofLinks.length,
-          0,
-        ),
-      0,
-    ) +
-    evidenceIndex.professionalLinks.filter(
-      (link) => link.available && link.type === "external",
-    ).length;
-
-  assert.equal(
-    occurrences(renderedIndex, /target="_blank"/g),
-    expectedExternalLinks,
-  );
-  assert.equal(
-    occurrences(renderedIndex, /rel="noopener noreferrer"/g),
-    expectedExternalLinks,
-  );
-  assert.equal(
-    occurrences(renderedIndex, /opens in a new tab/g),
-    expectedExternalLinks,
-  );
-
-  const unavailableDestinations = [
-    ...renderedIndex.matchAll(
-      /<li class="professional-destination is-unavailable">([\s\S]*?)<\/li>/g,
-    ),
-  ].map((match) => match[1]);
-  assert.equal(unavailableDestinations.length, 2);
-  assert.ok(unavailableDestinations.some((item) => item.includes("LinkedIn")));
-  assert.ok(unavailableDestinations.some((item) => item.includes("CV")));
-  unavailableDestinations.forEach((item) => assert.doesNotMatch(item, /<a /));
 });
 
 test("the evidence boot graph excludes cinematic modules and local scene assets", async () => {

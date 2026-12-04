@@ -21,20 +21,13 @@ const routeLoaders = Object.freeze({
 });
 
 let initialDecision = resolveInitialRoute(window);
-let initialHubPreview = null;
 
 if (import.meta.env.DEV) {
-  const {
-    resolveDevelopmentCinematicPreview,
-    resolveLotusHubPreview,
-  } = await import(
+  const { resolveDevelopmentCinematicPreview } = await import(
     "./cinematicPreview.js"
   );
   initialDecision =
     resolveDevelopmentCinematicPreview(window) ?? initialDecision;
-  if (initialDecision.route === PORTFOLIO_ROUTES.CINEMATIC) {
-    initialHubPreview = resolveLotusHubPreview(window);
-  }
 }
 
 commitDocumentRoute(initialDecision.route, document);
@@ -72,7 +65,7 @@ class PortfolioRouteBoundary extends React.Component {
   }
 }
 
-function PortfolioRuntime({ initialLoadedRoute, hubPreview = null }) {
+function PortfolioRuntime({ initialLoadedRoute }) {
   const [activeRoute, setActiveRoute] = React.useState(initialLoadedRoute);
 
   const exitToEvidence = React.useCallback((targetHash = "#evidence") => {
@@ -99,7 +92,6 @@ function PortfolioRuntime({ initialLoadedRoute, hubPreview = null }) {
       onRouteFailure={failToEvidence}
     >
       <RouteComponent
-        hubPreview={hubPreview}
         onExitToEvidence={exitToEvidence}
         onRouteFailure={failToEvidence}
       />
@@ -109,9 +101,6 @@ function PortfolioRuntime({ initialLoadedRoute, hubPreview = null }) {
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    <PortfolioRuntime
-      initialLoadedRoute={loadedRoute}
-      hubPreview={initialHubPreview}
-    />
+    <PortfolioRuntime initialLoadedRoute={loadedRoute} />
   </React.StrictMode>,
 );

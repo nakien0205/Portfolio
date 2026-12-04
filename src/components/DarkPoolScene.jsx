@@ -1,28 +1,31 @@
 import { useEffect, useMemo, useRef } from "react";
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { Canvas, events as createPointerEvents, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { GPUComputationRenderer } from "three/addons/misc/GPUComputationRenderer.js";
 import {
-  DARK_POOL_CAMERA,
   DARK_POOL_LIGHT,
-  DARK_POOL_PHASE,
   DARK_POOL_RENDERER_OPTIONS,
   DARK_POOL_WATER,
   getDarkPoolPointerStroke,
-  getDarkPoolCameraDistance,
-  getDarkPoolCameraPosition,
   supportsDarkPoolWebGL,
 } from "../darkPoolRuntime.js";
-import LotusFragmentStorm from "./LotusFragmentStorm.jsx";
-import LotusSystem from "./LotusSystem.jsx";
+import {
+  JOURNEY_CAMERA,
+  ROCKET_PHASE,
+  getJourneyCameraPose,
+  getLetterboxFov,
+} from "../rocketJourney.js";
+import JourneySky from "./JourneySky.jsx";
+import NightPond from "./NightPond.jsx";
+import RocketLaunchSite from "./RocketLaunchSite.jsx";
+import RocketReflection from "./RocketReflection.jsx";
+import SpaceScene from "./SpaceScene.jsx";
+
+const NIGHT_POND_SKY = "#0a1628";
 
 const clamp = THREE.MathUtils.clamp;
 const damp = THREE.MathUtils.damp;
 const smoothstep = THREE.MathUtils.smoothstep;
-const INITIAL_CAMERA_POSITION = getDarkPoolCameraPosition(
-  DARK_POOL_CAMERA.dormantElevationDegrees,
-);
-export const LOTUS_ASSEMBLE_READY_BACKGROUND = "#0b0306";
 
 const waterComputeShader = `
   uniform vec2 uStrokeStartUv;
@@ -305,6 +308,26 @@ const waterFragmentShader = `
   }
 `;
 
+
+// Hidden sets (the space set rests at the origin, over the pond's rocket
+// reflection) must not catch the pointer: ignore hits on anything that is
+// not shown.
+function isShown(object) {
+  for (let node = object; node; node = node.parent) {
+    if (!node.visible) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function visibleOnlyEvents(store) {
+  return {
+    ...createPointerEvents(store),
+    filter: (intersections) => intersections.filter(({ object }) => isShown(object)),
+  };
+}
+
 function createPearlHaloTexture() {
   const canvas = globalThis.document.createElement("canvas");
   canvas.width = 64;
@@ -344,16 +367,6 @@ function createRuntimeState() {
     waterResetSequence: 0,
     response: 0,
     lightProximity: 0,
-    intent: 0,
-    cue: 0,
-    recognition: 0,
-    pressure: 0,
-    rise: 0,
-    cameraTopDown: 0,
-    open: 0,
-    settle: 0,
-    petalDissolveProgress: 0,
-    petalReturnOpacity: 1,
   };
 }
 
@@ -406,70 +419,30 @@ function SceneBridge({ invalidateRef, onReady, onRuntimeFailure }) {
   return null;
 }
 
-function RuntimeController({
-  motionRef,
-  runtimeRef,
-  sceneRetired,
-}) {
+function RuntimeController({ motionRef, runtimeRef }) {
   const invalidate = useThree((state) => state.invalidate);
 
   useFrame((_, rawDelta) => {
-    if (sceneRetired) {
-      return;
-    }
-
     const delta = Math.min(rawDelta, 0.05);
     const motion = motionRef.current;
     const runtime = runtimeRef.current;
-    const targetIntent = Math.max(motion.hover, motion.focus);
-    const pointerInputEnabled = motion.phase === DARK_POOL_PHASE.DORMANT;
-    const targetResponse = pointerInputEnabled ? motion.pointerActive : 0;
+    // The firefly hive follows the pointer only while the pond is the scene.
+    const targetResponse =
+      motion.phase === ROCKET_PHASE.POND ? motion.pointerActive : 0;
 
     runtime.pointerTargetX = motion.pointerX;
     runtime.pointerTargetY = motion.pointerY;
     runtime.pointerInputActive = targetResponse;
     runtime.pointerEventSequence = motion.pointerEventSequence;
     runtime.pointerEventTime = motion.pointerEventTime;
-    runtime.waterResetSequence = motion.waterResetSequence;
+    runtime.frogFacing = motion.frogFacing;
+    runtime.frogCroakSequence = motion.frogCroakSequence;
 
     runtime.pointerX = damp(runtime.pointerX, motion.pointerX, 5.8, delta);
     runtime.pointerY = damp(runtime.pointerY, motion.pointerY, 5.8, delta);
     runtime.response = damp(runtime.response, targetResponse, 4.2, delta);
-    runtime.intent = damp(runtime.intent, targetIntent, 9.5, delta);
-    runtime.cue = damp(runtime.cue, motion.cue, 8, delta);
-    runtime.recognition = damp(
-      runtime.recognition,
-      motion.recognition,
-      9,
-      delta,
-    );
-    runtime.pressure = damp(runtime.pressure, motion.pressure, 12, delta);
-    runtime.rise = damp(runtime.rise, motion.rise, 9, delta);
-    runtime.cameraTopDown = damp(
-      runtime.cameraTopDown,
-      motion.cameraTopDown,
-      6,
-      delta,
-    );
-    runtime.open = damp(runtime.open, motion.open, 8, delta);
-    runtime.settle = damp(runtime.settle, motion.settle, 7, delta);
-    runtime.petalDissolveProgress = motion.petalDissolveProgress;
-    runtime.petalReturnOpacity = motion.petalReturnOpacity;
 
-    const stillMoving =
-      Math.abs(runtime.pointerX - motion.pointerX) > 0.0005 ||
-      Math.abs(runtime.pointerY - motion.pointerY) > 0.0005 ||
-      Math.abs(runtime.response - targetResponse) > 0.0005 ||
-      Math.abs(runtime.intent - targetIntent) > 0.0005 ||
-      Math.abs(runtime.cue - motion.cue) > 0.0005 ||
-      Math.abs(runtime.recognition - motion.recognition) > 0.0005 ||
-      Math.abs(runtime.pressure - motion.pressure) > 0.0005 ||
-      Math.abs(runtime.rise - motion.rise) > 0.0005 ||
-      Math.abs(runtime.cameraTopDown - motion.cameraTopDown) > 0.0005 ||
-      Math.abs(runtime.open - motion.open) > 0.0005 ||
-      Math.abs(runtime.settle - motion.settle) > 0.0005;
-
-    if (stillMoving) {
+    if (Math.abs(runtime.response - targetResponse) > 0.0005) {
       invalidate();
     }
   }, -2);
@@ -956,77 +929,81 @@ function WaterSurface({
   );
 }
 
-function CameraRig({
-  hubDistanceScale = 1,
-  runtimeRef,
-  sceneRetired,
-}) {
+// Camera follows the journey as a set of broadcast shots: a continuous
+// approach from the pond, then hard cuts between launch shots. The lens is
+// set for the visible band between the letterbox bars.
+function CameraRig({ motionRef }) {
   const camera = useThree((state) => state.camera);
   const fog = useThree((state) => state.scene.fog);
+  const lookRef = useRef(new THREE.Vector3(...JOURNEY_CAMERA.pond.target));
+  const baseRef = useRef(new THREE.Vector3(...JOURNEY_CAMERA.pond.position));
+  const shotRef = useRef(null);
+  const snapRef = useRef(-1);
+  const timeRef = useRef(0);
 
   useFrame((_, rawDelta) => {
-    if (sceneRetired) {
-      return;
+    const delta = Math.min(rawDelta, 0.05);
+    timeRef.current += delta;
+    const time = timeRef.current;
+    const motion = motionRef.current;
+    const pose = getJourneyCameraPose(motion);
+    const base = baseRef.current;
+    const look = lookRef.current;
+
+    const cut =
+      shotRef.current !== pose.shot || snapRef.current !== motion.snapSequence;
+    shotRef.current = pose.shot;
+    snapRef.current = motion.snapSequence;
+
+    if (cut || pose.damping === null) {
+      base.set(...pose.position);
+    } else {
+      base.x = damp(base.x, pose.position[0], pose.damping, delta);
+      base.y = damp(base.y, pose.position[1], pose.damping, delta);
+      base.z = damp(base.z, pose.position[2], pose.damping, delta);
+    }
+    if (cut || pose.targetDamping === null) {
+      look.set(...pose.target);
+    } else {
+      look.x = damp(look.x, pose.target[0], pose.targetDamping, delta);
+      look.y = damp(look.y, pose.target[1], pose.targetDamping, delta);
+      look.z = damp(look.z, pose.target[2], pose.targetDamping, delta);
     }
 
-    const delta = Math.min(rawDelta, 0.05);
-    const runtime = runtimeRef.current;
-    const elevationDegrees = THREE.MathUtils.lerp(
-      DARK_POOL_CAMERA.dormantElevationDegrees,
-      DARK_POOL_CAMERA.activatedElevationDegrees,
-      runtime.cameraTopDown,
+    // Handheld or ground-shake jitter, layered sines so it never loops
+    // visibly.
+    const shake = pose.shake;
+    camera.position.set(
+      base.x + shake * (Math.sin(time * 31.7) + Math.sin(time * 13.1) * 0.6),
+      base.y + shake * (Math.sin(time * 27.3 + 1.7) + Math.sin(time * 9.4) * 0.6),
+      base.z,
     );
-    const elevationRadians = THREE.MathUtils.degToRad(elevationDegrees);
-    const orbitDistance =
-      getDarkPoolCameraDistance(
-        camera.aspect,
-        runtime.cameraTopDown,
-      ) *
-      THREE.MathUtils.lerp(
-        1,
-        hubDistanceScale,
-        runtime.cameraTopDown,
-      );
-    const distanceScale =
-      orbitDistance / DARK_POOL_CAMERA.orbitDistance;
-    const horizontalRadius =
-      Math.cos(elevationRadians) * orbitDistance;
-    const targetX = clamp(
-      runtime.pointerX * 0.12 * (1 - runtime.cameraTopDown),
-      -horizontalRadius,
-      horizontalRadius,
+    camera.up.set(...(pose.up ?? [0, 1, 0]));
+    camera.lookAt(
+      look.x + shake * 0.6 * Math.sin(time * 19.9 + 0.4),
+      look.y + shake * 0.6 * Math.sin(time * 23.1 + 2.2),
+      look.z,
     );
-    const targetZ = Math.sqrt(
-      Math.max(0, horizontalRadius ** 2 - targetX ** 2),
-    );
-    const targetY =
-      DARK_POOL_CAMERA.target[1] +
-      Math.sin(elevationRadians) * orbitDistance;
 
-    camera.position.x = damp(
-      camera.position.x,
-      targetX,
-      5,
-      delta,
+    // An open-gate shot keeps the letterboxed lens while the bars slide off,
+    // so the picture opens up instead of zooming.
+    const fov = getLetterboxFov(
+      pose.lens,
+      camera.aspect,
+      pose.openGate ? 1 : motion.letterbox,
     );
-    camera.position.y = damp(
-      camera.position.y,
-      targetY,
-      5,
-      delta,
-    );
-    camera.position.z = damp(
-      camera.position.z,
-      targetZ,
-      5,
-      delta,
-    );
-    camera.up.set(0, 0, -1);
-    camera.lookAt(...DARK_POOL_CAMERA.target);
+    // Coming out of the frog's eye the camera starts a few millimetres from
+    // the pupil, so the near plane follows it.
+    const near = pose.near ?? 0.1;
+    if (Math.abs(camera.fov - fov) > 0.001 || camera.near !== near) {
+      camera.fov = fov;
+      camera.near = near;
+      camera.updateProjectionMatrix();
+    }
 
     if (fog?.isFog) {
-      fog.near = DARK_POOL_CAMERA.fogNear * distanceScale;
-      fog.far = DARK_POOL_CAMERA.fogFar * distanceScale;
+      fog.near = pose.fogNear;
+      fog.far = pose.fogFar;
     }
   });
 
@@ -1127,99 +1104,45 @@ function CursorPearl({ cursorLightRef, sceneRetired }) {
 }
 
 function DarkPoolWorld({
-  documentAssemblyRef,
-  hubInteractionRef,
-  hubLayout,
   motionRef,
-  onActivate,
-  onDestinationActivate,
+  onLookAtRocket,
+  onLaunch,
+  onStartVoyage,
+  onDiveIntoSun,
   onHoverChange,
-  onRuntimeFailure,
-  retrievedIds,
-  sceneRetired,
-  selectedId,
-  stormRuntimeRef,
-  transitionCaptureRef,
-  transitionRef,
 }) {
   const runtimeRef = useRef(createRuntimeState());
-  const cursorLightRef = useRef(null);
-  if (cursorLightRef.current === null) {
-    cursorLightRef.current = createCursorLightState();
-  }
 
   return (
     <>
-      <color
-        attach="background"
-        args={[
-          sceneRetired
-            ? LOTUS_ASSEMBLE_READY_BACKGROUND
-            : "#020d10",
-        ]}
-      />
+      <color attach="background" args={[NIGHT_POND_SKY]} />
       <fog
         attach="fog"
         args={[
-          sceneRetired
-            ? LOTUS_ASSEMBLE_READY_BACKGROUND
-            : "#020d10",
-          DARK_POOL_CAMERA.fogNear,
-          DARK_POOL_CAMERA.fogFar,
+          NIGHT_POND_SKY,
+          JOURNEY_CAMERA.pond.fogNear,
+          JOURNEY_CAMERA.pond.fogFar,
         ]}
       />
-      <RuntimeController
+      <RuntimeController motionRef={motionRef} runtimeRef={runtimeRef} />
+      <CameraRig motionRef={motionRef} />
+      <JourneySky motionRef={motionRef} />
+      <NightPond runtimeRef={runtimeRef} sceneRetired={false} />
+      <RocketReflection
         motionRef={motionRef}
-        runtimeRef={runtimeRef}
-        sceneRetired={sceneRetired}
-      />
-      <CameraRig
-        hubDistanceScale={hubLayout?.cameraFit.distanceScale}
-        runtimeRef={runtimeRef}
-        sceneRetired={sceneRetired}
-      />
-      <group
-        name="dark-pool-retirable-scene"
-        visible={!sceneRetired}
-      >
-        <ambientLight color="#6a9690" intensity={0.22} />
-        <directionalLight
-          color="#dce9e4"
-          intensity={0.38}
-          position={[-2.5, 4.5, 3.5]}
-        />
-        <WaterSurface
-          cursorLightRef={cursorLightRef}
-          runtimeRef={runtimeRef}
-          onRuntimeFailure={onRuntimeFailure}
-          sceneRetired={sceneRetired}
-        />
-        <CursorPearl
-          cursorLightRef={cursorLightRef}
-          sceneRetired={sceneRetired}
-        />
-      </group>
-      <LotusSystem
-        documentAssemblyRef={documentAssemblyRef}
-        interactionRef={hubInteractionRef}
-        layout={hubLayout}
-        onDestinationActivate={onDestinationActivate}
-        phase={motionRef.current.phase}
-        retrievedIds={retrievedIds}
-        runtimeRef={runtimeRef}
-        sceneRetired={sceneRetired}
-        selectedId={selectedId}
-        transitionCaptureRef={transitionCaptureRef}
-        transitionRef={transitionRef}
-        onActivate={onActivate}
+        onActivate={onLookAtRocket}
         onHoverChange={onHoverChange}
       />
-      <LotusFragmentStorm
-        documentAssemblyRef={documentAssemblyRef}
-        runtimeRef={stormRuntimeRef}
-        sceneRetired={sceneRetired}
-        selectedId={selectedId}
-        transitionRef={transitionRef}
+      <RocketLaunchSite
+        motionRef={motionRef}
+        onActivate={onLaunch}
+        onHoverChange={onHoverChange}
+      />
+      <SpaceScene
+        motionRef={motionRef}
+        onActivate={onStartVoyage}
+        onSunActivate={onDiveIntoSun}
+        onHoverChange={onHoverChange}
       />
     </>
   );
@@ -1239,22 +1162,15 @@ function RuntimeUnavailable({ onRuntimeFailure }) {
 }
 
 export default function DarkPoolScene({
-  documentAssemblyRef,
-  hubInteractionRef,
-  hubLayout,
   invalidateRef,
   motionRef,
-  onActivate,
-  onDestinationActivate,
   onHoverChange,
+  onLaunch,
+  onLookAtRocket,
   onReady,
+  onStartVoyage,
+  onDiveIntoSun,
   onRuntimeFailure,
-  retrievedIds,
-  sceneRetired,
-  selectedId,
-  stormRuntimeRef,
-  transitionCaptureRef,
-  transitionRef,
 }) {
   const webglAvailable = useMemo(
     () => supportsDarkPoolWebGL(globalThis.document),
@@ -1269,15 +1185,15 @@ export default function DarkPoolScene({
     <Canvas
       className="dark-pool-canvas"
       camera={{
-        position: INITIAL_CAMERA_POSITION,
-        up: [0, 0, -1],
-        fov: DARK_POOL_CAMERA.fovDegrees,
+        position: JOURNEY_CAMERA.pond.position,
+        fov: 42,
         near: 0.1,
-        far: 40,
+        far: 220,
       }}
       dpr={[1, 1.4]}
       frameloop="demand"
       gl={DARK_POOL_RENDERER_OPTIONS}
+      events={visibleOnlyEvents}
     >
       <SceneBridge
         invalidateRef={invalidateRef}
@@ -1285,20 +1201,12 @@ export default function DarkPoolScene({
         onRuntimeFailure={onRuntimeFailure}
       />
       <DarkPoolWorld
-        documentAssemblyRef={documentAssemblyRef}
-        hubInteractionRef={hubInteractionRef}
-        hubLayout={hubLayout}
         motionRef={motionRef}
-        onActivate={onActivate}
-        onDestinationActivate={onDestinationActivate}
         onHoverChange={onHoverChange}
-        onRuntimeFailure={onRuntimeFailure}
-        retrievedIds={retrievedIds}
-        sceneRetired={sceneRetired}
-        selectedId={selectedId}
-        stormRuntimeRef={stormRuntimeRef}
-        transitionCaptureRef={transitionCaptureRef}
-        transitionRef={transitionRef}
+        onLaunch={onLaunch}
+        onLookAtRocket={onLookAtRocket}
+        onStartVoyage={onStartVoyage}
+        onDiveIntoSun={onDiveIntoSun}
       />
     </Canvas>
   );

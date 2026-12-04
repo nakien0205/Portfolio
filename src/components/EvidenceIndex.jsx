@@ -399,6 +399,15 @@ export default function EvidenceIndex() {
           <span>Evidence release {version}</span>
           <span>Ho Chi Minh City · Vietnam</span>
         </div>
+        <p className="media-credit">
+          Frog croak:{" "}
+          <a href="https://commons.wikimedia.org/wiki/File:Single_Frog_Croak.oga">
+            MichaeltheFox8621
+          </a>
+          ,{" "}
+          <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>, via
+          Wikimedia Commons.
+        </p>
       </footer>
     </div>
   );

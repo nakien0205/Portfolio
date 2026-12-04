@@ -704,6 +704,18 @@ a {
   text-transform: uppercase;
 }
 
+/* Third-party media credit (the cinematic route's frog croak). */
+.media-credit {
+  margin: var(--space-sm) 0 0;
+  color: #879692;
+  font-size: 0.72rem;
+  line-height: 1.5;
+}
+
+.media-credit a {
+  color: inherit;
+}
+
 @media (min-width: 48rem) {
   .evidence-utility,
   .evidence-orientation,

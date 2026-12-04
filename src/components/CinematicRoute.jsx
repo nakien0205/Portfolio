@@ -3,93 +3,51 @@ import {
   Suspense,
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
-import { DARK_POOL_PHASE } from "../darkPoolRuntime.js";
 import {
-  createLotusDestinationModel,
-  createLotusHubLayout,
-  createLotusHubReturnResult,
-  createLotusHubSelectionSnapshot,
-  createLotusHubSpatialNeighbors,
-  normalizeLotusHubRetrievedIds,
-} from "../lotusHubRuntime.js";
-import {
-  LOTUS_CHAPTER_REFS,
-  LOTUS_DESTINATIONS,
-} from "../data/lotusDestinations.js";
-import {
-  LOTUS_DOCUMENT_ASSEMBLY_PHASE,
-  createLotusArtifactLockBudget,
-  createLotusArtifactLockIdentityChecksum,
-} from "../lotusDocumentAssembly.js";
-import {
-  LOTUS_PETAL_TRANSITION_DEFAULTS,
-  LOTUS_PETAL_TRANSITION_PHASES,
-  advanceLotusPetalDisassemblyProgress,
-  canRetireLotusSceneForFragmentStorm,
-  captureLotusPetalTransition,
-  cleanupLotusPetalTransitionState,
-  createLotusFragmentStormClearingState,
-} from "../lotusPetalTransition.js";
-import LotusHubControls from "./LotusHubControls.jsx";
-import LotusDocumentAssembly from "./LotusDocumentAssembly.jsx";
+  FROG_RETURN,
+  JOURNEY_TIMING,
+  LAUNCH_DURATION,
+  ROCKET_PHASE,
+  SUN_DIVE,
+  VOYAGE_TIMING,
+  canContinueVoyage,
+  canDiveIntoSun,
+  canLaunchRocket,
+  canLookAtRocket,
+  canReturnToPond,
+  canStartVoyage,
+  createJourneyMotionState,
+  getCameraShot,
+  isSpaceShot,
+} from "../rocketJourney.js";
+import { getVoyageStop } from "../data/voyageStops.js";
 import "../cinematic.css";
+
+// Desktop cinematic route: the night pond, then the rocket journey.
+// Spec: _bmad-output/implementation-artifacts/rocket-launch/00-spec.md
 
 const DarkPoolScene = lazy(() => import("./DarkPoolScene.jsx"));
 
 gsap.registerPlugin(useGSAP);
 
-export { DARK_POOL_PHASE };
+export { ROCKET_PHASE, createJourneyMotionState };
 
-export function createDarkPoolMotionState() {
-  return {
-    phase: DARK_POOL_PHASE.DORMANT,
-    pointerX: 0,
-    pointerY: 0,
-    pointerActive: 0,
-    pointerEventSequence: 0,
-    pointerEventTime: 0,
-    waterResetSequence: 0,
-    hover: 0,
-    focus: 0,
-    cue: 0,
-    recognition: 0,
-    pressure: 0,
-    rise: 0,
-    cameraTopDown: 0,
-    open: 0,
-    settle: 0,
-    petalDissolveProgress: 0,
-    petalReturnOpacity: 1,
-  };
-}
+// The frog's croak at the end of the sun dive (pass 10). Credit is in the
+// Evidence Index footer. A missing or blocked file just means silence.
+const CROAK_SOURCE = `${import.meta.env?.BASE_URL ?? "/"}assets/frog-croak.mp3`;
+const CROAK_VOLUME = 0.7;
 
-export function canActivateDarkPool(
-  phase,
-  sceneReady,
-  hubAvailable = true,
-) {
-  return (
-    phase === DARK_POOL_PHASE.DORMANT &&
-    sceneReady === true &&
-    hubAvailable === true
-  );
-}
-
-export function canActivateLotusHubDestination(
-  phase,
-  activeSelectionSnapshot,
-) {
-  return (
-    phase === DARK_POOL_PHASE.HUB_READY &&
-    activeSelectionSnapshot === null
-  );
-}
+const STABLE_PHASES = new Set([
+  ROCKET_PHASE.POND,
+  ROCKET_PHASE.ROCKET_READY,
+  ROCKET_PHASE.CRUISE,
+  ROCKET_PHASE.AT_STOP,
+]);
 
 function isPlainNavigation(event) {
   return (
@@ -103,8 +61,6 @@ function isPlainNavigation(event) {
 }
 
 export default function CinematicRoute({
-  hubControllerRef = null,
-  hubPreview = null,
   onExitToEvidence = () => {},
   onRouteFailure = () => {},
 }) {
@@ -112,1167 +68,517 @@ export default function CinematicRoute({
   const stageRef = useRef(null);
   const boundsRef = useRef(null);
   const invalidateRef = useRef(null);
-  const motionRef = useRef(createDarkPoolMotionState());
-  const cueTimelineRef = useRef(null);
-  const openingTimelineRef = useRef(null);
-  const petalTransitionTimelineRef = useRef(null);
-  const activePetalTransitionRef = useRef(null);
-  const stormRuntimeRef = useRef(null);
-  const documentAssemblyRef = useRef(null);
-  const documentAssemblyRuntimeRef = useRef(null);
-  const transitionCaptureRef = useRef(null);
-  const transitionSequenceRef = useRef(0);
-  const visibilityPlaybackRef = useRef({
-    cue: false,
-    opening: false,
-    petal: false,
-  });
-  const focusHubOnReadyRef = useRef(false);
-  const hubInteractionRef = useRef({
-    focusedId: null,
-    hoveredId: null,
-    pressedId: null,
-  });
-  const publicationFailureReportedRef = useRef(false);
+  const motionRef = useRef(createJourneyMotionState());
+  const timelineRef = useRef(null);
+  const resumeOnVisibleRef = useRef(false);
   const mountedRef = useRef(false);
-  const hubRuntime = useMemo(() => {
-    const model = createLotusDestinationModel(
-      hubPreview?.destinations ?? LOTUS_DESTINATIONS,
-      hubPreview?.approvedChapterRefs ?? LOTUS_CHAPTER_REFS,
-    );
-    const layout = model.ok
-      ? createLotusHubLayout(model.destinations)
-      : null;
-
-    return Object.freeze({
-      model,
-      layout,
-      neighbors: layout
-        ? createLotusHubSpatialNeighbors(layout)
-        : null,
-    });
-  }, [hubPreview]);
-  const artifactLockBudget = useMemo(
-    () => createLotusArtifactLockBudget(),
-    [],
-  );
-  const artifactLockIdentityChecksum = useMemo(
-    () => createLotusArtifactLockIdentityChecksum(),
-    [],
-  );
-  const [phase, setPhase] = useState(DARK_POOL_PHASE.DORMANT);
+  const focusOnStableRef = useRef(false);
+  const primaryControlRef = useRef(null);
+  const backControlRef = useRef(null);
+  const fadeRef = useRef(null);
+  const panelRef = useRef(null);
+  const panelHeadingRef = useRef(null);
+  const croakRef = useRef(null);
+  const soundOnRef = useRef(true);
+  const [phase, setPhase] = useState(ROCKET_PHASE.POND);
+  const [stop, setStop] = useState(0);
   const [sceneReady, setSceneReady] = useState(false);
-  const [selectedId, setSelectedId] = useState(null);
-  const [petalTransitionPhase, setPetalTransitionPhase] =
-    useState("idle");
-  const [documentAssemblyPhase, setDocumentAssemblyPhase] =
-    useState(LOTUS_DOCUMENT_ASSEMBLY_PHASE.READY);
-  const [rememberedFocusId, setRememberedFocusId] = useState(
-    () => hubRuntime.model.destinations[0]?.id ?? null,
-  );
-  const [retrievedIds, setRetrievedIds] = useState(
-    () =>
-      new Set(
-        normalizeLotusHubRetrievedIds(
-          hubRuntime.model,
-          hubPreview?.retrievedIds,
-        ),
-      ),
-  );
-  const retrievedIdsRef = useRef(retrievedIds);
-  const [retrievalAnnouncement, setRetrievalAnnouncement] =
-    useState("");
-  const [focusRestoreSequence, setFocusRestoreSequence] = useState(0);
+  const [hoverTarget, setHoverTarget] = useState(null);
+  const [soundOn, setSoundOn] = useState(true);
 
   const wakeScene = useCallback(() => {
     invalidateRef.current?.();
   }, []);
 
-  const resetTransientIntent = useCallback(() => {
+  const setJourneyPhase = useCallback(
+    (nextPhase) => {
+      motionRef.current.phase = nextPhase;
+      if (mountedRef.current) {
+        setPhase(nextPhase);
+      }
+      wakeScene();
+    },
+    [wakeScene],
+  );
+
+  const resetPointer = useCallback(() => {
     const motion = motionRef.current;
     motion.pointerX = 0;
     motion.pointerY = 0;
     motion.pointerActive = 0;
-    motion.hover = 0;
     wakeScene();
   }, [wakeScene]);
 
-  const resetWaterInteraction = useCallback(() => {
-    resetTransientIntent();
-    hubInteractionRef.current.hoveredId = null;
-    hubInteractionRef.current.pressedId = null;
-    motionRef.current.waterResetSequence += 1;
-    wakeScene();
-  }, [resetTransientIntent, wakeScene]);
-
-  const cleanupActivePetalTransition = useCallback(
-    (
-      expectedOwner = null,
-      { publishReadyState = true } = {},
-    ) => {
-      const activeOwner = activePetalTransitionRef.current;
-      if (
-        !activeOwner ||
-        (expectedOwner && activeOwner !== expectedOwner)
-      ) {
-        return false;
+  const handleHoverChange = useCallback(
+    (target) => {
+      const motion = motionRef.current;
+      motion.reflectionHover = target === "reflection" ? 1 : 0;
+      motion.rocketHover = target === "rocket" ? 1 : 0;
+      if (mountedRef.current) {
+        setHoverTarget(target);
       }
-
-      const cleanupResult =
-        cleanupLotusPetalTransitionState(activeOwner.state);
-      if (!cleanupResult.changed) {
-        return false;
-      }
-
-      activeOwner.timeline?.kill();
-      documentAssemblyRuntimeRef.current?.resetForExit?.();
-      activePetalTransitionRef.current = null;
-      petalTransitionTimelineRef.current = null;
-      documentAssemblyRef.current = null;
-      motionRef.current.petalDissolveProgress = 0;
-      motionRef.current.petalReturnOpacity = 1;
-
-      if (publishReadyState && mountedRef.current) {
-        motionRef.current.phase = DARK_POOL_PHASE.HUB_READY;
-        setSelectedId(null);
-        setPetalTransitionPhase("idle");
-        setDocumentAssemblyPhase(
-          LOTUS_DOCUMENT_ASSEMBLY_PHASE.READY,
-        );
-        setPhase(DARK_POOL_PHASE.HUB_READY);
-      }
-
       wakeScene();
-      return true;
     },
     [wakeScene],
   );
 
   useEffect(() => {
     mountedRef.current = true;
-
     const cacheBounds = () => {
       boundsRef.current = stageRef.current?.getBoundingClientRect() ?? null;
     };
-
     cacheBounds();
     window.addEventListener("resize", cacheBounds, { passive: true });
-
     return () => {
       mountedRef.current = false;
       window.removeEventListener("resize", cacheBounds);
+      croakRef.current?.pause();
+      croakRef.current = null;
     };
   }, []);
 
-  useEffect(() => {
-    if (
-      hubRuntime.model.ok ||
-      publicationFailureReportedRef.current
-    ) {
-      return;
-    }
-
-    publicationFailureReportedRef.current = true;
-    onRouteFailure(
-      new Error(`Lotus Hub publication blocked: ${hubRuntime.model.reason}.`),
-    );
-  }, [hubRuntime.model.ok, hubRuntime.model.reason, onRouteFailure]);
-
   const { contextSafe } = useGSAP(
     () => {
-      if (!hubRuntime.model.ok) {
-        return undefined;
-      }
-
-      const motion = motionRef.current;
-      const cueTimeline = gsap.timeline({
-        delay: 2.8,
-        repeat: -1,
-        repeatDelay: 5.6,
-        paused: false,
-        onUpdate: wakeScene,
-      });
-
-      cueTimeline
-        .to(motion, {
-          cue: 1,
-          duration: 1.15,
-          ease: "sine.inOut",
-        })
-        .to(motion, {
-          cue: 0,
-          duration: 1.85,
-          ease: "sine.inOut",
-        });
-
-      cueTimelineRef.current = cueTimeline;
-
       const handleVisibility = () => {
-        const shouldPause = document.hidden;
-        if (shouldPause) {
-          visibilityPlaybackRef.current = {
-            cue:
-              cueTimelineRef.current?.paused() === false,
-            opening:
-              openingTimelineRef.current?.paused() === false,
-            petal:
-              petalTransitionTimelineRef.current?.paused() ===
-              false,
-          };
-          cueTimelineRef.current?.pause();
-          openingTimelineRef.current?.pause();
-          petalTransitionTimelineRef.current?.pause();
-          resetWaterInteraction();
-        } else {
-          const playback = visibilityPlaybackRef.current;
-          if (playback.cue) {
-            cueTimelineRef.current?.play();
-          }
-          if (playback.opening) {
-            openingTimelineRef.current?.play();
-          }
-          if (playback.petal) {
-            petalTransitionTimelineRef.current?.play();
-          }
-          visibilityPlaybackRef.current = {
-            cue: false,
-            opening: false,
-            petal: false,
-          };
+        if (document.hidden) {
+          resumeOnVisibleRef.current =
+            timelineRef.current?.paused() === false;
+          timelineRef.current?.pause();
+          resetPointer();
+        } else if (resumeOnVisibleRef.current) {
+          resumeOnVisibleRef.current = false;
+          timelineRef.current?.play();
           wakeScene();
         }
       };
 
       document.addEventListener("visibilitychange", handleVisibility);
-      window.addEventListener("blur", resetWaterInteraction);
+      window.addEventListener("blur", resetPointer);
 
       return () => {
         document.removeEventListener("visibilitychange", handleVisibility);
-        window.removeEventListener("blur", resetWaterInteraction);
-        cueTimelineRef.current?.kill();
-        openingTimelineRef.current?.kill();
-        cleanupActivePetalTransition(null, {
-          publishReadyState: false,
-        });
-        cueTimelineRef.current = null;
-        openingTimelineRef.current = null;
-        petalTransitionTimelineRef.current = null;
-        activePetalTransitionRef.current = null;
-        transitionCaptureRef.current = null;
-        visibilityPlaybackRef.current = {
-          cue: false,
-          opening: false,
-          petal: false,
-        };
-        focusHubOnReadyRef.current = false;
-        motionRef.current.petalDissolveProgress = 0;
-        motionRef.current.petalReturnOpacity = 1;
+        window.removeEventListener("blur", resetPointer);
+        timelineRef.current?.kill();
+        timelineRef.current = null;
       };
     },
-    { scope: hubRuntime.model.ok ? rootRef : undefined },
+    { scope: rootRef },
   );
 
-  useEffect(() => {
-    if (!import.meta.env.DEV) {
-      return undefined;
+  // The letterbox bars are DOM; GSAP drives one CSS variable for both. The
+  // pond's vignette darkens the corners, where the sun sits in the space
+  // shots, so it cuts off with the cut to the orbit shot.
+  const applyLetterbox = useCallback(() => {
+    const motion = motionRef.current;
+    const root = rootRef.current;
+    if (!root) {
+      return;
     }
+    root.style.setProperty("--letterbox", motion.letterbox.toFixed(4));
+    root.style.setProperty(
+      "--vignette",
+      isSpaceShot(getCameraShot(motion.launchClock)) ? "0" : "1",
+    );
+  }, []);
 
-    const readAssemblyState = () => {
-      const owner = activePetalTransitionRef.current;
-      const stormState =
-        stormRuntimeRef.current?.getState?.() ?? null;
-      const assemblyState =
-        documentAssemblyRuntimeRef.current?.getState?.() ??
-        null;
-      if (!owner) {
-        return null;
-      }
-
-      return Object.freeze({
-        phaseEightProgress: Object.freeze({
-          petalCaptureProgress:
-            owner.state.progress.petalCaptureProgress,
-          petalDissolveProgress:
-            owner.state.progress.petalDissolveProgress,
-          petalEscapeProgress:
-            owner.state.progress.petalEscapeProgress,
-          petalFloodProgress:
-            owner.state.progress.petalFloodProgress,
-          petalCoverProgress:
-            owner.state.progress.petalCoverProgress,
-          petalFinishProgress:
-            owner.state.progress.petalFinishProgress,
-        }),
-        phase:
-          assemblyState?.phase ??
-          documentAssemblyPhase,
-        documentAssemblyProgress:
-          assemblyState?.documentAssemblyProgress ??
-          owner.state.documentAssembly
-            .documentAssemblyProgress,
-        inputOwner: assemblyState?.inputOwner ?? null,
-        held: assemblyState?.held ?? false,
-        cohortProgress: assemblyState?.cohortProgress ?? null,
-        looseOpacity: assemblyState?.looseOpacity ?? 0,
-        cursor: assemblyState?.cursor ?? null,
-        cursorInsideActivation:
-          assemblyState?.cursorInsideActivation ?? false,
-        transientStreamsDormant:
-          assemblyState?.transientStreamsDormant ?? true,
-        actionCount: assemblyState?.actionCount ?? 0,
-        fullSwipeCount: assemblyState?.fullSwipeCount ?? 0,
-        keyboardActionCount:
-          assemblyState?.keyboardActionCount ?? 0,
-        continuousHoldSwipes:
-          assemblyState?.continuousHoldSwipes ?? 0,
-        activeSwipeContribution:
-          assemblyState?.activeSwipeContribution ?? 0,
-        completedSwipeCount:
-          assemblyState?.completedSwipeCount ?? 0,
-        visibleLooseEdgeCounts:
-          assemblyState?.visibleLooseEdgeCounts ?? null,
-        activationArea: assemblyState?.activationArea ?? null,
-        pathGeometry: assemblyState?.pathGeometry ?? null,
-        edgeOrigins: assemblyState?.edgeOrigins ?? null,
-        locked: assemblyState?.locked ?? false,
-        identityChecksum:
-          artifactLockIdentityChecksum,
-        drawCounts: artifactLockBudget.drawCounts,
-        drawVisibility:
-          stormState?.drawVisibility ?? null,
-        visibleLayerCount:
-          stormState?.visibleLayerCount ?? 0,
-        visibleDrawCount:
-          stormState?.visibleDrawCount ?? 0,
-        visibleInstanceCount:
-          stormState?.visibleInstanceCount ?? 0,
-        dormantLayerCount:
-          stormState?.dormantLayerCount ?? 0,
-        dormantDrawCount:
-          stormState?.dormantDrawCount ?? 4,
-        pdf: assemblyState?.pdf ?? null,
-        canvasCount:
-          rootRef.current?.querySelectorAll("canvas").length ??
-          0,
-        lotusRetired: [
-          LOTUS_PETAL_TRANSITION_PHASES[4],
-          LOTUS_PETAL_TRANSITION_PHASES[5],
-          LOTUS_PETAL_TRANSITION_PHASES[6],
-        ].includes(petalTransitionPhase),
-        darkPoolRetired: [
-          LOTUS_PETAL_TRANSITION_PHASES[4],
-          LOTUS_PETAL_TRANSITION_PHASES[5],
-          LOTUS_PETAL_TRANSITION_PHASES[6],
-        ].includes(petalTransitionPhase),
-        demandRenderActive:
-          assemblyState?.demandRenderActive ?? false,
-        destinationCallbackCount: 0,
-        completionCallbackCount:
-          assemblyState?.completionCallbackCount ?? 0,
-        performance:
-          assemblyState?.performance ?? null,
-      });
-    };
-
-    const reviewController = Object.freeze({
-      getState() {
-        const owner = activePetalTransitionRef.current;
-        const stormState =
-          stormRuntimeRef.current?.getState?.() ?? null;
-        const assemblyState = readAssemblyState();
-        return owner
-          ? Object.freeze({
-              transitionId: owner.state.transitionId,
-              selectedId:
-                owner.state.selectionSnapshot.destinationId,
-              phase: petalTransitionPhase,
-              captureProgress:
-                owner.state.progress.petalCaptureProgress,
-              dissolveProgress:
-                owner.state.progress.petalDissolveProgress,
-              escapeProgress:
-                owner.state.progress.petalEscapeProgress,
-              stormProgress:
-                owner.state.progress.petalFloodProgress,
-              coverProgress:
-                owner.state.progress.petalCoverProgress,
-              finishProgress:
-                owner.state.progress.petalFinishProgress,
-              clearingProgress:
-                owner.state.progress.petalFinishProgress,
-              instanceCounts:
-                stormState?.instanceCounts ?? null,
-              layerVisibility:
-                stormState?.layerVisibility ?? null,
-              visibleLayerCount:
-                stormState?.visibleLayerCount ?? 0,
-              visibleDrawCount:
-                stormState?.visibleDrawCount ?? 0,
-              visibleInstanceCount:
-                stormState?.visibleInstanceCount ?? 0,
-              culledLayerCount:
-                stormState?.culledLayerCount ?? 0,
-              dormantLayerCount:
-                stormState?.dormantLayerCount ?? 0,
-              dormantDrawCount:
-                stormState?.dormantDrawCount ?? 4,
-              sceneRetired:
-                stormState?.sceneRetired ?? false,
-              assembleReady:
-                petalTransitionPhase ===
-                LOTUS_PETAL_TRANSITION_PHASES[6],
-              documentAssemblyPhase:
-                assemblyState?.phase ??
-                LOTUS_DOCUMENT_ASSEMBLY_PHASE.READY,
-              documentAssemblyProgress:
-                assemblyState?.documentAssemblyProgress ?? 0,
-              inputOwner:
-                assemblyState?.inputOwner ?? null,
-              held: assemblyState?.held ?? false,
-              cohortProgress:
-                assemblyState?.cohortProgress ?? null,
-              looseOpacity:
-                assemblyState?.looseOpacity ?? 0,
-              cursor: assemblyState?.cursor ?? null,
-              cursorInsideActivation:
-                assemblyState?.cursorInsideActivation ?? false,
-              transientStreamsDormant:
-                assemblyState?.transientStreamsDormant ?? true,
-              actionCount:
-                assemblyState?.actionCount ?? 0,
-              fullSwipeCount:
-                assemblyState?.fullSwipeCount ?? 0,
-              keyboardActionCount:
-                assemblyState?.keyboardActionCount ?? 0,
-              continuousHoldSwipes:
-                assemblyState?.continuousHoldSwipes ?? 0,
-              activeSwipeContribution:
-                assemblyState?.activeSwipeContribution ?? 0,
-              completedSwipeCount:
-                assemblyState?.completedSwipeCount ?? 0,
-              visibleLooseEdgeCounts:
-                assemblyState?.visibleLooseEdgeCounts ?? null,
-              activationArea:
-                assemblyState?.activationArea ?? null,
-              pathGeometry:
-                assemblyState?.pathGeometry ?? null,
-              edgeOrigins:
-                assemblyState?.edgeOrigins ?? null,
-              locked: assemblyState?.locked ?? false,
-              identityChecksum:
-                artifactLockIdentityChecksum,
-              drawCounts:
-                artifactLockBudget.drawCounts,
-              drawVisibility:
-                stormState?.drawVisibility ?? null,
-              pdf: assemblyState?.pdf ?? null,
-              canvasCount:
-                assemblyState?.canvasCount ?? 0,
-              demandRenderActive:
-                petalTransitionPhase ===
-                LOTUS_PETAL_TRANSITION_PHASES[6]
-                  ? (assemblyState?.demandRenderActive ??
-                    false)
-                  : owner.timeline.paused() === false &&
-                    owner.timeline.progress() < 1,
-              destinationCallbackCount: 0,
-              completionCallbackCount:
-                assemblyState?.completionCallbackCount ?? 0,
-              obsoleteDestinationHandoffFired: false,
-              paused: owner.timeline.paused(),
-            })
-          : null;
-      },
-      getAssemblyState() {
-        return readAssemblyState();
-      },
-      pause() {
-        const owner = activePetalTransitionRef.current;
-        if (!owner) {
-          return false;
-        }
-
-        owner.timeline.pause();
-        wakeScene();
-        return true;
-      },
-      resume() {
-        const owner = activePetalTransitionRef.current;
-        if (!owner) {
-          return false;
-        }
-
-        owner.timeline.resume();
-        wakeScene();
-        return true;
-      },
-      seekEscape(requestedProgress) {
-        const owner = activePetalTransitionRef.current;
-        const escapeStart =
-          owner?.timeline.labels[
-            LOTUS_PETAL_TRANSITION_PHASES[2]
-          ];
-        if (!owner || !Number.isFinite(escapeStart)) {
-          return null;
-        }
-
-        const progress = Math.max(
-          0,
-          Math.min(
-            1,
-            Number.isFinite(requestedProgress)
-              ? requestedProgress
-              : 0,
-          ),
-        );
-        owner.timeline.pause(
-          escapeStart +
-            progress *
-              LOTUS_PETAL_TRANSITION_DEFAULTS.timeline
-                .escapeDuration,
-          false,
-        );
-        owner.state.progress.petalEscapeProgress = progress;
-        owner.state.progress.petalFloodProgress = 0;
-        owner.state.progress.petalCoverProgress = 0;
-        setPetalTransitionPhase(
-          LOTUS_PETAL_TRANSITION_PHASES[2],
-        );
-        wakeScene();
-        return Object.freeze({
-          selectedId:
-            owner.state.selectionSnapshot.destinationId,
-          escapeProgress:
-            owner.state.progress.petalEscapeProgress,
-        });
-      },
-      seekStorm(requestedProgress) {
-        const owner = activePetalTransitionRef.current;
-        const stormStart =
-          owner?.timeline.labels[
-            LOTUS_PETAL_TRANSITION_PHASES[3]
-          ];
-        if (!owner || !Number.isFinite(stormStart)) {
-          return null;
-        }
-
-        const progress = Math.max(
-          0,
-          Math.min(
-            1,
-            Number.isFinite(requestedProgress)
-              ? requestedProgress
-              : 0,
-          ),
-        );
-        owner.timeline.pause(
-          stormStart +
-            progress *
-              LOTUS_PETAL_TRANSITION_DEFAULTS.timeline
-                .stormDuration,
-          false,
-        );
-        owner.state.progress.petalFloodProgress = progress;
-        owner.state.progress.petalCoverProgress =
-          progress >= 1 ? 1 : 0;
-        const sceneRetired =
-          canRetireLotusSceneForFragmentStorm(
-            owner.state.progress,
-          );
-        setPetalTransitionPhase(
-          sceneRetired
-            ? LOTUS_PETAL_TRANSITION_PHASES[4]
-            : LOTUS_PETAL_TRANSITION_PHASES[3],
-        );
-        wakeScene();
-        return Object.freeze({
-          selectedId:
-            owner.state.selectionSnapshot.destinationId,
-          stormProgress:
-            owner.state.progress.petalFloodProgress,
-          sceneRetired,
-        });
-      },
-      seekClearing(requestedProgress) {
-        const owner = activePetalTransitionRef.current;
-        const clearingStart =
-          owner?.timeline.labels[
-            LOTUS_PETAL_TRANSITION_PHASES[5]
-          ];
-        if (!owner || !Number.isFinite(clearingStart)) {
-          return null;
-        }
-
-        const progress = Math.max(
-          0,
-          Math.min(
-            1,
-            Number.isFinite(requestedProgress)
-              ? requestedProgress
-              : 0,
-          ),
-        );
-        owner.timeline.pause(
-          clearingStart +
-            progress *
-              LOTUS_PETAL_TRANSITION_DEFAULTS.timeline
-                .clearingDuration,
-          false,
-        );
-        owner.state.progress.petalFloodProgress = 1;
-        owner.state.progress.petalCoverProgress = 1;
-        owner.state.progress.petalFinishProgress = progress;
-        setPetalTransitionPhase(
-          progress >= 1
-            ? LOTUS_PETAL_TRANSITION_PHASES[6]
-            : LOTUS_PETAL_TRANSITION_PHASES[5],
-        );
-        wakeScene();
-        return Object.freeze({
-          selectedId:
-            owner.state.selectionSnapshot.destinationId,
-          clearingProgress:
-            owner.state.progress.petalFinishProgress,
-          assembleReady: progress >= 1,
-        });
-      },
-      seekAssembly(requestedProgress) {
-        const progress =
-          documentAssemblyRuntimeRef.current?.seek?.(
-            requestedProgress,
-          );
-        if (progress === null || progress === undefined) {
-          return null;
-        }
-        wakeScene();
-        return readAssemblyState();
-      },
-      setLayerVisibility(requestedVisibility) {
-        return (
-          stormRuntimeRef.current?.setLayerVisibility?.(
-            requestedVisibility,
-          ) ?? null
-        );
-      },
-    });
-
-    window.__lotusFragmentStormReview = reviewController;
-    return () => {
-      if (
-        window.__lotusFragmentStormReview === reviewController
-      ) {
-        delete window.__lotusFragmentStormReview;
-      }
-    };
-  }, [
-    artifactLockBudget.drawCounts,
-    artifactLockIdentityChecksum,
-    documentAssemblyPhase,
-    petalTransitionPhase,
-    wakeScene,
-  ]);
-
-  const activateLotus = contextSafe(
-    ({ focusHubOnReady = false } = {}) => {
-      const motion = motionRef.current;
-
-      if (
-        !canActivateDarkPool(
-          motion.phase,
-          sceneReady,
-          hubRuntime.model.ok,
-        )
-      ) {
-        return false;
-      }
-
-      resetTransientIntent();
-      motion.focus = 0;
-      hubInteractionRef.current.hoveredId = null;
-      hubInteractionRef.current.pressedId = null;
-      focusHubOnReadyRef.current = focusHubOnReady === true;
-      motion.phase = DARK_POOL_PHASE.OPENING;
-      setPhase(DARK_POOL_PHASE.OPENING);
-      cueTimelineRef.current?.kill();
-      cueTimelineRef.current = null;
-
-      const openingTimeline = gsap.timeline({
-        defaults: { ease: "power2.inOut" },
-        onUpdate: wakeScene,
-        onComplete: () => {
-          motion.phase = DARK_POOL_PHASE.HUB_READY;
-          if (mountedRef.current) {
-            setPhase(DARK_POOL_PHASE.HUB_READY);
-            if (focusHubOnReadyRef.current) {
-              setFocusRestoreSequence((sequence) => sequence + 1);
-            }
-          }
-          focusHubOnReadyRef.current = false;
+  const runTimeline = useCallback(
+    (build, onComplete) => {
+      timelineRef.current?.kill();
+      const timeline = gsap.timeline({
+        onUpdate: () => {
           wakeScene();
+          applyLetterbox();
+        },
+        onComplete: () => {
+          if (timelineRef.current === timeline) {
+            timelineRef.current = null;
+          }
+          onComplete();
         },
       });
-
-      openingTimeline
-        .addLabel("recognition", 0)
-        .to(
-          motion,
-          {
-            recognition: 1,
-            cue: 0,
-            duration: 0.3,
-            ease: "sine.out",
-          },
-          "recognition",
-        )
-        .to(
-          motion,
-          {
-            cameraTopDown: 1,
-            duration: 1.25,
-            ease: "power2.inOut",
-          },
-          "recognition",
-        )
-        .addLabel("pressure", "recognition+=0.18")
-        .to(
-          motion,
-          {
-            pressure: 1,
-            duration: 0.52,
-            ease: "power3.in",
-          },
-          "pressure",
-        )
-        .addLabel("rise", "pressure+=0.22")
-        .to(
-          motion,
-          {
-            rise: 1,
-            duration: 0.82,
-            ease: "power3.out",
-          },
-          "rise",
-        )
-        .addLabel("unfurl", "rise+=0.34")
-        .to(
-          motion,
-          {
-            open: 1,
-            duration: 1.28,
-            ease: "power3.inOut",
-          },
-          "unfurl",
-        )
-        .addLabel("settle", "unfurl+=0.9")
-        .to(
-          motion,
-          {
-            pressure: 0,
-            settle: 1,
-            duration: 0.82,
-            ease: "sine.out",
-          },
-          "settle",
-        );
-
-      openingTimelineRef.current = openingTimeline;
-      return true;
+      build(timeline);
+      timelineRef.current = timeline;
     },
+    [applyLetterbox, wakeScene],
   );
 
-  const activateLotusDestination = contextSafe((destinationId) => {
+  const lookAtRocket = contextSafe(({ fromKeyboard = false } = {}) => {
     const motion = motionRef.current;
-    const activeTransitionState =
-      activePetalTransitionRef.current?.state ?? null;
-    if (
-      !canActivateLotusHubDestination(
-        motion.phase,
-        activeTransitionState,
-      )
-    ) {
+    if (!canLookAtRocket(motion.phase, sceneReady)) {
       return false;
     }
 
-    const snapshot = createLotusHubSelectionSnapshot(
-      hubRuntime.model,
-      destinationId,
-      retrievedIdsRef.current,
-    );
-    if (!snapshot) {
-      return false;
-    }
-
-    const sourceCapture =
-      transitionCaptureRef.current?.(snapshot.destinationId) ??
-      null;
-    if (!sourceCapture) {
-      onRouteFailure(
-        new Error(
-          `Lotus petal capture failed for "${snapshot.destinationId}".`,
-        ),
-      );
-      return false;
-    }
-
-    transitionSequenceRef.current += 1;
-    const captureResult = captureLotusPetalTransition(
-      activeTransitionState,
-      {
-        transitionId: `petal-transition-${transitionSequenceRef.current}`,
-        selectionSnapshot: snapshot,
-        sourceCapture,
-      },
-    );
-    if (!captureResult.accepted) {
-      return false;
-    }
-
-    const transitionState = captureResult.state;
-    const transitionProgress = transitionState.progress;
-    const disassemblyMotion = {
-      dissolveProgress:
-        transitionProgress.petalDissolveProgress,
-    };
-    const timing =
-      LOTUS_PETAL_TRANSITION_DEFAULTS.timeline;
-    let petalTransitionTimeline = null;
-    let transitionOwner = null;
-    const publishStormCovered = () => {
-      if (
-        !mountedRef.current ||
-        activePetalTransitionRef.current !== transitionOwner
-      ) {
-        return;
-      }
-
-      if (
-        !canRetireLotusSceneForFragmentStorm(
-          transitionProgress,
-        )
-      ) {
-        onRouteFailure(
-          new Error(
-            "The Lotus scene cannot retire before complete fragment storm coverage.",
+    resetPointer();
+    handleHoverChange(null);
+    focusOnStableRef.current = fromKeyboard;
+    setJourneyPhase(ROCKET_PHASE.TO_ROCKET);
+    runTimeline(
+      (timeline) =>
+        timeline
+          .to(
+            motion,
+            {
+              toRocket: 1,
+              duration: JOURNEY_TIMING.toRocket,
+              ease: "power2.inOut",
+            },
+            0,
+          )
+          // The film starts: bars close in while the camera cranes down.
+          .to(
+            motion,
+            {
+              letterbox: 1,
+              duration: JOURNEY_TIMING.letterboxIn,
+              ease: "power2.inOut",
+            },
+            0.35,
           ),
-        );
-        return;
-      }
-
-      setPetalTransitionPhase(
-        LOTUS_PETAL_TRANSITION_PHASES[4],
-      );
-      wakeScene();
-    };
-    const publishAssembleReady = () => {
-      if (
-        !mountedRef.current ||
-        activePetalTransitionRef.current !== transitionOwner
-      ) {
-        return;
-      }
-
-      const clearingState =
-        createLotusFragmentStormClearingState({
-          progress: transitionProgress,
-          sceneRetired: true,
-          destinationCallbackCount: 0,
-        });
-      if (!clearingState.assembleReady) {
-        onRouteFailure(
-          new Error(
-            "The fragment storm cannot publish assemble-ready before the frame is empty.",
-          ),
-        );
-        return;
-      }
-
-      setPetalTransitionPhase(
-        LOTUS_PETAL_TRANSITION_PHASES[6],
-      );
-      wakeScene();
-    };
-
-    try {
-      petalTransitionTimeline = gsap.timeline({
-        paused: true,
-        defaults: { overwrite: "auto" },
-        onUpdate: wakeScene,
-      });
-
-      petalTransitionTimeline
-        .addLabel(LOTUS_PETAL_TRANSITION_PHASES[0], 0)
-        .set(
-          transitionProgress,
-          { petalCaptureProgress: 1 },
-          LOTUS_PETAL_TRANSITION_PHASES[0],
-        )
-        .addLabel(
-          LOTUS_PETAL_TRANSITION_PHASES[1],
-          LOTUS_PETAL_TRANSITION_PHASES[0],
-        )
-        .addLabel(
-          "disintegrate",
-          LOTUS_PETAL_TRANSITION_PHASES[1],
-        )
-        .to(
-          disassemblyMotion,
-          {
-            dissolveProgress: 1,
-            duration: timing.disassembleDuration,
-            ease: "sine.inOut",
-            onStart: () => {
-              if (
-                mountedRef.current &&
-                activePetalTransitionRef.current ===
-                  transitionOwner
-              ) {
-                setPetalTransitionPhase(
-                  LOTUS_PETAL_TRANSITION_PHASES[1],
-                );
-              }
-            },
-            onUpdate: () => {
-              advanceLotusPetalDisassemblyProgress(
-                transitionProgress,
-                disassemblyMotion.dissolveProgress,
-              );
-            },
-          },
-          LOTUS_PETAL_TRANSITION_PHASES[1],
-        )
-        .addLabel("petal-disintegrated")
-        .addLabel(
-          LOTUS_PETAL_TRANSITION_PHASES[2],
-          `${LOTUS_PETAL_TRANSITION_PHASES[1]}+=${timing.escapeStartOffset}`,
-        )
-        .to(
-          transitionProgress,
-          {
-            petalEscapeProgress: 1,
-            duration: timing.escapeDuration,
-            ease: "power1.inOut",
-            onStart: () => {
-              if (
-                mountedRef.current &&
-                activePetalTransitionRef.current ===
-                  transitionOwner
-              ) {
-                setPetalTransitionPhase(
-                  LOTUS_PETAL_TRANSITION_PHASES[2],
-                );
-              }
-            },
-          },
-          LOTUS_PETAL_TRANSITION_PHASES[2],
-        )
-        .addLabel(
-          LOTUS_PETAL_TRANSITION_PHASES[3],
-          `${LOTUS_PETAL_TRANSITION_PHASES[1]}+=${timing.stormStartOffset}`,
-        )
-        .to(
-          transitionProgress,
-          {
-            petalFloodProgress: 1,
-            duration: timing.stormDuration,
-            ease: "none",
-            onStart: () => {
-              if (
-                mountedRef.current &&
-                activePetalTransitionRef.current ===
-                  transitionOwner
-              ) {
-                setPetalTransitionPhase(
-                  LOTUS_PETAL_TRANSITION_PHASES[3],
-                );
-              }
-            },
-          },
-          LOTUS_PETAL_TRANSITION_PHASES[3],
-        )
-        .addLabel(
-          LOTUS_PETAL_TRANSITION_PHASES[4],
-          `${LOTUS_PETAL_TRANSITION_PHASES[3]}+=${timing.stormDuration}`,
-        )
-        .set(
-          transitionProgress,
-          { petalCoverProgress: 1 },
-          LOTUS_PETAL_TRANSITION_PHASES[4],
-        )
-        .call(
-          publishStormCovered,
-          null,
-          LOTUS_PETAL_TRANSITION_PHASES[4],
-        )
-        .addLabel(
-          LOTUS_PETAL_TRANSITION_PHASES[5],
-          LOTUS_PETAL_TRANSITION_PHASES[4],
-        )
-        .to(
-          transitionProgress,
-          {
-            petalFinishProgress: 1,
-            duration: timing.clearingDuration,
-            ease: "none",
-            onStart: () => {
-              if (
-                mountedRef.current &&
-                activePetalTransitionRef.current ===
-                  transitionOwner
-              ) {
-                setPetalTransitionPhase(
-                  LOTUS_PETAL_TRANSITION_PHASES[5],
-                );
-              }
-            },
-          },
-          LOTUS_PETAL_TRANSITION_PHASES[5],
-        )
-        .addLabel(
-          LOTUS_PETAL_TRANSITION_PHASES[6],
-          `${LOTUS_PETAL_TRANSITION_PHASES[5]}+=${timing.clearingDuration}`,
-        )
-        .call(
-          publishAssembleReady,
-          null,
-          LOTUS_PETAL_TRANSITION_PHASES[6],
-        );
-
-      transitionOwner = Object.freeze({
-        state: transitionState,
-        timeline: petalTransitionTimeline,
-      });
-    } catch (error) {
-      petalTransitionTimeline?.kill();
-      onRouteFailure(error);
-      return false;
-    }
-
-    activePetalTransitionRef.current = transitionOwner;
-    petalTransitionTimelineRef.current =
-      petalTransitionTimeline;
-    documentAssemblyRef.current =
-      transitionState.documentAssembly;
-    hubInteractionRef.current.hoveredId = null;
-    hubInteractionRef.current.pressedId = null;
-    motion.petalDissolveProgress = 0;
-    motion.petalReturnOpacity = 1;
-    motion.phase = DARK_POOL_PHASE.HUB_TRANSITION_BUSY;
-    setSelectedId(snapshot.destinationId);
-    setRememberedFocusId(snapshot.destinationId);
-    setPetalTransitionPhase(
-      LOTUS_PETAL_TRANSITION_PHASES[0],
+      () => setJourneyPhase(ROCKET_PHASE.ROCKET_READY),
     );
-    setDocumentAssemblyPhase(
-      LOTUS_DOCUMENT_ASSEMBLY_PHASE.READY,
-    );
-    setPhase(DARK_POOL_PHASE.HUB_TRANSITION_BUSY);
-    wakeScene();
-
-    try {
-      petalTransitionTimeline.play(0);
-    } catch (error) {
-      cleanupActivePetalTransition(transitionOwner);
-      onRouteFailure(error);
-      return false;
-    }
-
     return true;
   });
 
-  const completeLotusReturn = useCallback(
-    (destinationId) => {
-      const transitionOwner =
-        activePetalTransitionRef.current;
-      if (
-        transitionOwner?.state.selectionSnapshot.destinationId !==
-        destinationId
-      ) {
-        return false;
-      }
-
-      const result = createLotusHubReturnResult(
-        hubRuntime.model,
-        retrievedIdsRef.current,
-        destinationId,
-      );
-      if (!result) {
-        return false;
-      }
-
-      const nextRetrievedIds = new Set(result.retrievedIds);
-      retrievedIdsRef.current = nextRetrievedIds;
-      setRetrievedIds(nextRetrievedIds);
-      setRetrievalAnnouncement(result.announcement);
-      setSelectedId(null);
-      setRememberedFocusId(result.destinationId);
-      setFocusRestoreSequence((sequence) => sequence + 1);
-      hubInteractionRef.current.hoveredId = null;
-      hubInteractionRef.current.pressedId = null;
-      cleanupActivePetalTransition(transitionOwner, {
-        publishReadyState: false,
-      });
-      motionRef.current.phase = DARK_POOL_PHASE.HUB_READY;
-      setPetalTransitionPhase("idle");
-      setPhase(DARK_POOL_PHASE.HUB_READY);
-      wakeScene();
-      return true;
-    },
-    [cleanupActivePetalTransition, hubRuntime.model, wakeScene],
-  );
-
-  useEffect(() => {
-    if (!hubControllerRef || typeof hubControllerRef !== "object") {
-      return undefined;
+  const launchRocket = contextSafe(({ fromKeyboard = false } = {}) => {
+    const motion = motionRef.current;
+    if (!canLaunchRocket(motion.phase)) {
+      return false;
     }
 
-    const controller = Object.freeze({
-      completeReturn: completeLotusReturn,
-    });
-    hubControllerRef.current = controller;
+    handleHoverChange(null);
+    focusOnStableRef.current = fromKeyboard;
+    setJourneyPhase(ROCKET_PHASE.LAUNCHING);
+    runTimeline(
+      (timeline) =>
+        timeline
+          // Drives the broadcast cuts (see getCameraShot).
+          .to(
+            motion,
+            { launchClock: LAUNCH_DURATION, duration: LAUNCH_DURATION, ease: "none" },
+            0,
+          )
+          // Ignition: flame, smoke, shake, arm swings back.
+          .to(
+            motion,
+            {
+              ignition: 1,
+              duration: JOURNEY_TIMING.ignition,
+              ease: "power1.in",
+            },
+            0,
+          )
+          // Lift-off: progress is linear; the altitude curve accelerates.
+          .to(
+            motion,
+            { lift: 1, duration: JOURNEY_TIMING.lift, ease: "none" },
+            JOURNEY_TIMING.ignition,
+          )
+          .to(
+            motion,
+            {
+              speedLines: 1,
+              duration: JOURNEY_TIMING.speedLines,
+              ease: "sine.inOut",
+            },
+            JOURNEY_TIMING.speedLinesStart,
+          )
+          .to(
+            motion,
+            {
+              separation: 1,
+              duration: JOURNEY_TIMING.separation,
+              ease: "power1.in",
+            },
+            JOURNEY_TIMING.separationStart,
+          )
+          // The bars slide off once the sideways shot has landed.
+          .to(
+            motion,
+            {
+              letterbox: 0,
+              duration: JOURNEY_TIMING.barsOut,
+              ease: "power2.inOut",
+            },
+            JOURNEY_TIMING.sidewaysShotStart + JOURNEY_TIMING.barsOutDelay,
+          ),
+      () => setJourneyPhase(ROCKET_PHASE.CRUISE),
+    );
+    return true;
+  });
 
-    return () => {
-      if (hubControllerRef.current === controller) {
-        hubControllerRef.current = null;
+  const showStop = useCallback((nextStop) => {
+    motionRef.current.stop = nextStop;
+    if (mountedRef.current) {
+      setStop(nextStop);
+    }
+  }, []);
+
+  // The flyby: the panel (if open) fades out, the rocket travels to the next
+  // stop, and the stop's panel fades in on arrival (see the effect below).
+  const travelToStop = contextSafe((target, fromKeyboard) => {
+    const motion = motionRef.current;
+    handleHoverChange(null);
+    focusOnStableRef.current = fromKeyboard;
+    setJourneyPhase(ROCKET_PHASE.VOYAGING);
+    runTimeline(
+      (timeline) => {
+        if (panelRef.current) {
+          timeline.to(panelRef.current, {
+            autoAlpha: 0,
+            x: -12,
+            duration: VOYAGE_TIMING.panelOut,
+            ease: "power1.in",
+          });
+        }
+        timeline.call(() => showStop(0)).to(motion, {
+          voyage: target,
+          duration: VOYAGE_TIMING.travel,
+          ease: "power2.inOut",
+        });
+      },
+      () => {
+        showStop(target);
+        setJourneyPhase(ROCKET_PHASE.AT_STOP);
+      },
+    );
+    return true;
+  });
+
+  const startVoyage = contextSafe(({ fromKeyboard = false } = {}) => {
+    if (!canStartVoyage(motionRef.current.phase)) {
+      return false;
+    }
+    return travelToStop(1, fromKeyboard);
+  });
+
+  const continueVoyage = contextSafe(({ fromKeyboard = false } = {}) => {
+    const motion = motionRef.current;
+    if (!canContinueVoyage(motion.phase, motion.stop)) {
+      return false;
+    }
+    return travelToStop(motion.stop + 1, fromKeyboard);
+  });
+
+  const returnToPond = contextSafe(({ fromKeyboard = false } = {}) => {
+    const motion = motionRef.current;
+    if (!canReturnToPond(motion.phase)) {
+      return false;
+    }
+
+    handleHoverChange(null);
+    focusOnStableRef.current = fromKeyboard;
+
+    if (motion.phase === ROCKET_PHASE.ROCKET_READY) {
+      setJourneyPhase(ROCKET_PHASE.RETURNING);
+      runTimeline(
+        (timeline) =>
+          timeline
+            .to(
+              motion,
+              {
+                toRocket: 0,
+                duration: JOURNEY_TIMING.returnToPond,
+                ease: "power2.inOut",
+              },
+              0,
+            )
+            .to(
+              motion,
+              { letterbox: 0, duration: 1.1, ease: "power2.inOut" },
+              JOURNEY_TIMING.returnToPond - 1.3,
+            ),
+        () => setJourneyPhase(ROCKET_PHASE.POND),
+      );
+      return true;
+    }
+
+    // After launch: fade to dark, reset the journey, fade the pond back in.
+    const fade = fadeRef.current;
+    setJourneyPhase(ROCKET_PHASE.RETURNING);
+    runTimeline(
+      (timeline) =>
+        timeline
+          .to([fade, panelRef.current].filter(Boolean), {
+            opacity: (index) => (index === 0 ? 1 : 0),
+            duration: 0.4,
+            ease: "power1.in",
+          })
+          .call(() => {
+            motion.toRocket = 0;
+            motion.ignition = 0;
+            motion.lift = 0;
+            motion.separation = 0;
+            motion.speedLines = 0;
+            motion.launchClock = 0;
+            motion.voyage = 0;
+            motion.dive = 0;
+            motion.letterbox = 0;
+            showStop(0);
+            motion.snapSequence += 1;
+            applyLetterbox();
+            wakeScene();
+          })
+          .to(fade, { opacity: 0, duration: 0.7, ease: "power1.out" }, "+=0.12"),
+      () => setJourneyPhase(ROCKET_PHASE.POND),
+    );
+    return true;
+  });
+
+  // The audio element is made on the click that starts the dive, so the
+  // browser counts the later croak as part of that interaction.
+  const primeCroak = useCallback(() => {
+    if (croakRef.current || typeof Audio === "undefined") {
+      return;
+    }
+    const croak = new Audio(CROAK_SOURCE);
+    croak.preload = "auto";
+    croak.volume = CROAK_VOLUME;
+    croakRef.current = croak;
+  }, []);
+
+  const playCroak = useCallback(() => {
+    const croak = croakRef.current;
+    if (!croak || !soundOnRef.current) {
+      return;
+    }
+    croak.currentTime = 0;
+    croak.play()?.catch(() => {});
+  }, []);
+
+  const toggleSound = useCallback(() => {
+    const next = !soundOnRef.current;
+    soundOnRef.current = next;
+    if (!next) {
+      croakRef.current?.pause();
+    }
+    setSoundOn(next);
+  }, []);
+
+  // Pass 10: the rocket races into the sun, the sun fills the frame, the
+  // picture fades to black, and the camera pulls out of the frog's eye while
+  // the frog croaks, then cranes back up to the pond.
+  const diveIntoSun = contextSafe(({ fromKeyboard = false } = {}) => {
+    const motion = motionRef.current;
+    if (!canDiveIntoSun(motion.phase, motion.stop)) {
+      return false;
+    }
+
+    handleHoverChange(null);
+    focusOnStableRef.current = fromKeyboard;
+    primeCroak();
+    setJourneyPhase(ROCKET_PHASE.SUN_DIVE);
+    const fade = fadeRef.current;
+    const black = SUN_DIVE.fadeStart + SUN_DIVE.fade;
+    const frogStart = black + SUN_DIVE.blackHold;
+    runTimeline(
+      (timeline) => {
+        if (panelRef.current) {
+          timeline.to(
+            panelRef.current,
+            { autoAlpha: 0, duration: VOYAGE_TIMING.panelOut, ease: "power1.in" },
+            0,
+          );
+        }
+        timeline
+          .to(motion, { dive: 1, duration: SUN_DIVE.duration, ease: "power2.in" }, 0)
+          .to(fade, { opacity: 1, duration: SUN_DIVE.fade, ease: "power1.in" }, SUN_DIVE.fadeStart)
+          // In the dark: put the journey back on the pad and the camera in
+          // the frog's eye.
+          .call(
+            () => {
+              motion.toRocket = 0;
+              motion.ignition = 0;
+              motion.lift = 0;
+              motion.separation = 0;
+              motion.speedLines = 0;
+              motion.launchClock = 0;
+              motion.voyage = 0;
+              motion.dive = 0;
+              motion.letterbox = 0;
+              motion.frogFacing = 1;
+              motion.frogReturn = 1e-6;
+              showStop(0);
+              motion.snapSequence += 1;
+              setJourneyPhase(ROCKET_PHASE.FROG_RETURN);
+              applyLetterbox();
+              wakeScene();
+            },
+            null,
+            black,
+          )
+          .to(fade, { opacity: 0, duration: FROG_RETURN.fadeIn, ease: "power1.out" }, frogStart)
+          .to(
+            motion,
+            { frogReturn: 1, duration: FROG_RETURN.duration, ease: "none" },
+            frogStart,
+          )
+          .call(
+            () => {
+              motion.frogCroakSequence += 1;
+              playCroak();
+            },
+            null,
+            frogStart + FROG_RETURN.croakAt * FROG_RETURN.duration,
+          );
+      },
+      () => {
+        motion.frogReturn = 0;
+        motion.frogFacing = 0;
+        setJourneyPhase(ROCKET_PHASE.POND);
+      },
+    );
+    return true;
+  });
+
+  useEffect(() => {
+    if (!canReturnToPond(phase)) {
+      return undefined;
+    }
+    const handleKeyDown = (event) => {
+      if (event.key !== "Escape" || event.defaultPrevented) {
+        return;
+      }
+      if (returnToPond({ fromKeyboard: true })) {
+        event.preventDefault();
       }
     };
-  }, [completeLotusReturn, hubControllerRef]);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [phase, returnToPond]);
 
-  const handleHubRovingFocusChange = useCallback(
-    (destinationId) => {
-      if (
-        hubRuntime.model.destinations.some(
-          (destination) => destination.id === destinationId,
-        )
-      ) {
-        setRememberedFocusId(destinationId);
+  // A stop's panel fades in on arrival.
+  useGSAP(
+    () => {
+      if (phase !== ROCKET_PHASE.AT_STOP || !panelRef.current) {
+        return;
       }
+      gsap.fromTo(
+        panelRef.current,
+        { autoAlpha: 0, x: 16 },
+        { autoAlpha: 1, x: 0, duration: VOYAGE_TIMING.panelIn, ease: "power2.out" },
+      );
     },
-    [hubRuntime.model.destinations],
+    { dependencies: [phase, stop], scope: rootRef },
   );
 
-  const handleHubFocusChange = useCallback(
-    (destinationId) => {
-      hubInteractionRef.current.focusedId = destinationId;
-      wakeScene();
-    },
-    [wakeScene],
-  );
-
-  const handleHubPressChange = useCallback(
-    (destinationId) => {
-      hubInteractionRef.current.pressedId = destinationId;
-      wakeScene();
-    },
-    [wakeScene],
-  );
+  // Keyboard users keep their place: focus the new phase's main control.
+  useEffect(() => {
+    if (!STABLE_PHASES.has(phase) || !focusOnStableRef.current) {
+      return;
+    }
+    focusOnStableRef.current = false;
+    (phase === ROCKET_PHASE.AT_STOP
+      ? panelHeadingRef.current
+      : primaryControlRef.current
+    )?.focus();
+  }, [phase]);
 
   const handlePointerMove = useCallback(
     (event) => {
       const bounds = boundsRef.current;
-      if (!bounds || phase !== DARK_POOL_PHASE.DORMANT) {
+      if (!bounds || motionRef.current.phase !== ROCKET_PHASE.POND) {
         return;
       }
-
       const motion = motionRef.current;
       motion.pointerX = Math.max(
         -1,
@@ -1287,35 +593,14 @@ export default function CinematicRoute({
       motion.pointerEventTime = event.timeStamp;
       wakeScene();
     },
-    [phase, wakeScene],
-  );
-
-  const handlePointerLeave = useCallback(() => {
-    resetWaterInteraction();
-  }, [resetWaterInteraction]);
-
-  const handleHoverChange = useCallback(
-    (hovered) => {
-      motionRef.current.hover = hovered ? 1 : 0;
-      wakeScene();
-    },
-    [wakeScene],
-  );
-
-  const handleFocusChange = useCallback(
-    (focused) => {
-      motionRef.current.focus = focused ? 1 : 0;
-      wakeScene();
-    },
     [wakeScene],
   );
 
   const handleSceneReady = useCallback(() => {
-    if (!mountedRef.current) {
-      return;
+    if (mountedRef.current) {
+      setSceneReady(true);
+      wakeScene();
     }
-    setSceneReady(true);
-    wakeScene();
   }, [wakeScene]);
 
   const handleRuntimeFailure = useCallback(() => {
@@ -1329,167 +614,180 @@ export default function CinematicRoute({
       if (!isPlainNavigation(event)) {
         return;
       }
-
       event.preventDefault();
-      documentAssemblyRuntimeRef.current?.resetForExit?.();
-      onExitToEvidence("#evidence");
+      onExitToEvidence(event.currentTarget.getAttribute("href") || "#evidence");
     },
     [onExitToEvidence],
   );
 
-  const operable = canActivateDarkPool(
-    phase,
-    sceneReady,
-    hubRuntime.model.ok,
-  );
-  const controlState = operable
-    ? "Lotus ready to open"
-    : phase === DARK_POOL_PHASE.OPENING
-      ? "Lotus opening"
-      : "Lotus open";
-  const sceneRetired = [
-    LOTUS_PETAL_TRANSITION_PHASES[4],
-    LOTUS_PETAL_TRANSITION_PHASES[5],
-    LOTUS_PETAL_TRANSITION_PHASES[6],
-  ].includes(petalTransitionPhase);
-  const assembleReady =
-    petalTransitionPhase === LOTUS_PETAL_TRANSITION_PHASES[6];
-
-  if (!hubRuntime.model.ok) {
-    return null;
-  }
+  const returnable = canReturnToPond(phase);
+  const stopContent = stop > 0 ? getVoyageStop(stop) : null;
+  const nextStop = stop > 0 ? getVoyageStop(stop + 1) : null;
+  const sunStop = stop > 0 && !nextStop;
 
   return (
     <main
       ref={rootRef}
       className="cinematic-route"
       data-cinematic-phase={phase}
-      data-focus-restore-sequence={focusRestoreSequence}
-      data-hub-fixture={hubPreview?.key}
-      data-petal-source-captured={
-        activePetalTransitionRef.current ? "true" : "false"
-      }
-      data-petal-transition-id={
-        activePetalTransitionRef.current?.state.transitionId ??
-        undefined
-      }
-      data-petal-transition-phase={petalTransitionPhase}
-      data-fragment-storm-covered={
-        sceneRetired ? "true" : "false"
-      }
-      data-assemble-ready={assembleReady ? "true" : "false"}
-      data-document-assembly-phase={documentAssemblyPhase}
-      data-remembered-focus-id={rememberedFocusId ?? undefined}
+      data-hover-target={hoverTarget ?? undefined}
       data-scene-ready={sceneReady ? "true" : "false"}
-      data-selected-id={selectedId ?? undefined}
     >
-      <h1 className="visually-hidden">Lotus experience</h1>
+      <h1 className="visually-hidden">Night pond</h1>
 
       <nav
         className="cinematic-utility"
         aria-label="Cinematic utility"
-        onPointerEnter={resetTransientIntent}
+        onPointerEnter={resetPointer}
       >
-        <a
-          href="#evidence"
-          data-document-assembly-excluded="true"
-          onClick={handleEvidenceClick}
+        {returnable ? (
+          <button
+            ref={backControlRef}
+            className="cinematic-utility-button"
+            type="button"
+            onClick={(event) => returnToPond({ fromKeyboard: event.detail === 0 })}
+          >
+            Back to the pond
+          </button>
+        ) : null}
+        <button
+          className="cinematic-utility-button"
+          type="button"
+          aria-label="Sound"
+          aria-pressed={soundOn}
+          onClick={toggleSound}
         >
+          Sound: {soundOn ? "on" : "off"}
+        </button>
+        <a href="#evidence" onClick={handleEvidenceClick}>
           Evidence
         </a>
       </nav>
 
-      {hubPreview?.marker ? (
-        <p className="cinematic-preview-marker">{hubPreview.marker}</p>
-      ) : null}
-
       <section
         ref={stageRef}
         className="dark-pool-stage"
-        aria-label="Lotus scene"
+        aria-label="Night pond scene"
         onPointerMoveCapture={handlePointerMove}
-        onPointerLeave={handlePointerLeave}
-        onPointerCancel={handlePointerLeave}
+        onPointerLeave={resetPointer}
+        onPointerCancel={resetPointer}
       >
         <Suspense fallback={null}>
           <DarkPoolScene
-            documentAssemblyRef={documentAssemblyRef}
             invalidateRef={invalidateRef}
-            hubInteractionRef={hubInteractionRef}
-            hubLayout={hubRuntime.layout}
             motionRef={motionRef}
-            onActivate={activateLotus}
-            onDestinationActivate={activateLotusDestination}
             onHoverChange={handleHoverChange}
+            onLaunch={launchRocket}
+            onLookAtRocket={lookAtRocket}
             onReady={handleSceneReady}
             onRuntimeFailure={handleRuntimeFailure}
-            retrievedIds={retrievedIds}
-            sceneRetired={sceneRetired}
-            selectedId={selectedId}
-            stormRuntimeRef={stormRuntimeRef}
-            transitionCaptureRef={transitionCaptureRef}
-            transitionRef={activePetalTransitionRef}
+            onStartVoyage={startVoyage}
+            onDiveIntoSun={diveIntoSun}
           />
         </Suspense>
       </section>
 
-      {assembleReady && documentAssemblyRef.current ? (
-        <LotusDocumentAssembly
-          active={assembleReady}
-          assemblyRef={documentAssemblyRef}
-          onPhaseChange={setDocumentAssemblyPhase}
-          rootRef={rootRef}
-          runtimeRef={documentAssemblyRuntimeRef}
-          wakeScene={wakeScene}
-        />
-      ) : null}
+      <div className="cinematic-letterbox cinematic-letterbox--top" aria-hidden="true" />
+      <div className="cinematic-letterbox cinematic-letterbox--bottom" aria-hidden="true" />
+      <div ref={fadeRef} className="cinematic-fade" aria-hidden="true" />
 
       <div className="cinematic-semantic-layer">
-        {phase === DARK_POOL_PHASE.HUB_READY ||
-        phase === DARK_POOL_PHASE.HUB_TRANSITION_BUSY ? (
-          <LotusHubControls
-            destinations={hubRuntime.model.destinations}
-            focusRestoreSequence={focusRestoreSequence}
-            neighbors={hubRuntime.neighbors}
-            onActivate={activateLotusDestination}
-            onFocusChange={handleHubFocusChange}
-            onPressChange={handleHubPressChange}
-            onRovingFocusChange={handleHubRovingFocusChange}
-            phase={phase}
-            rememberedFocusId={rememberedFocusId}
-            retrievedIds={retrievedIds}
-            selectedId={selectedId}
-          />
-        ) : (
+        {phase === ROCKET_PHASE.POND || phase === ROCKET_PHASE.RETURNING ? (
           <button
-            className="cinematic-lotus-control"
+            ref={primaryControlRef}
+            className="cinematic-scene-control"
             type="button"
-            aria-label="Open the lotus"
-            aria-describedby="cinematic-lotus-status"
-            disabled={!operable}
-            onClick={(event) => {
-              activateLotus({
-                focusHubOnReady: event.detail === 0,
-              });
-            }}
-            onFocus={() => handleFocusChange(true)}
-            onBlur={() => handleFocusChange(false)}
+            disabled={!canLookAtRocket(phase, sceneReady)}
+            onClick={(event) => lookAtRocket({ fromKeyboard: event.detail === 0 })}
           >
-            Open the lotus
+            Look at the rocket
           </button>
-        )}
-        <span id="cinematic-lotus-status" className="visually-hidden">
-          {controlState}
-        </span>
-        <p
-          className="visually-hidden"
-          role="status"
-          aria-live="polite"
-          aria-atomic="true"
-        >
-          {retrievalAnnouncement}
-        </p>
+        ) : null}
+        {phase === ROCKET_PHASE.ROCKET_READY ? (
+          <button
+            ref={primaryControlRef}
+            className="cinematic-scene-control"
+            type="button"
+            onClick={(event) => launchRocket({ fromKeyboard: event.detail === 0 })}
+          >
+            Launch the rocket
+          </button>
+        ) : null}
+        {phase === ROCKET_PHASE.CRUISE ? (
+          <button
+            ref={primaryControlRef}
+            className="cinematic-scene-control"
+            type="button"
+            onClick={(event) => startVoyage({ fromKeyboard: event.detail === 0 })}
+          >
+            Continue to the planets
+          </button>
+        ) : null}
       </div>
+
+      {stopContent ? (
+        <aside
+          ref={panelRef}
+          className="voyage-panel"
+          data-kind={stopContent.kind}
+          aria-labelledby="voyage-panel-title"
+          onPointerEnter={resetPointer}
+        >
+          <p className="voyage-panel-planet">{stopContent.planet}</p>
+          <h2 ref={panelHeadingRef} id="voyage-panel-title" tabIndex={-1}>
+            {stopContent.title}
+          </h2>
+          <p className="voyage-panel-descriptor">{stopContent.descriptor}</p>
+          {stopContent.body ? <p className="voyage-panel-body">{stopContent.body}</p> : null}
+          {stopContent.note ? <p className="voyage-panel-note">{stopContent.note}</p> : null}
+          <ul className="voyage-panel-links">
+            {stopContent.repository ? (
+              <li>
+                <a href={stopContent.repository.href} target="_blank" rel="noreferrer">
+                  {stopContent.repository.label}
+                </a>
+              </li>
+            ) : null}
+            {(stopContent.links ?? []).map((link) => (
+              <li key={link.id}>
+                <a
+                  href={link.href}
+                  {...(link.type === "email" ? {} : { target: "_blank", rel: "noreferrer" })}
+                >
+                  {link.label}
+                </a>
+              </li>
+            ))}
+            {stopContent.evidenceHash ? (
+              <li>
+                <a href={stopContent.evidenceHash} onClick={handleEvidenceClick}>
+                  {stopContent.kind === "project" ? "Evidence record" : "Evidence index"}
+                </a>
+              </li>
+            ) : null}
+          </ul>
+          {nextStop ? (
+            <button
+              className="voyage-panel-next"
+              type="button"
+              disabled={!canContinueVoyage(phase, stop)}
+              onClick={(event) => continueVoyage({ fromKeyboard: event.detail === 0 })}
+            >
+              Next: {nextStop.planet}
+            </button>
+          ) : null}
+          {sunStop ? (
+            <button
+              className="voyage-panel-next"
+              type="button"
+              disabled={!canDiveIntoSun(phase, stop)}
+              onClick={(event) => diveIntoSun({ fromKeyboard: event.detail === 0 })}
+            >
+              Fly into the sun
+            </button>
+          ) : null}
+        </aside>
+      ) : null}
     </main>
   );
 }

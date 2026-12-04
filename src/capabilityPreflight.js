@@ -98,10 +98,120 @@ function readMediaSignal(targetWindow, query, matchResult, noMatchResult) {
   }
 }
 
+// Admission rules approved on 2026-12-04: a Full HD monitor (physical
+// pixels), a browser window large enough to frame the scene, WebGL 2, and
+// at least 4 CPU cores and, where the browser reports it, 4 GB of memory.
+export const CINEMATIC_ADMISSION = Object.freeze({
+  screenLongSide: 1920,
+  screenShortSide: 1080,
+  windowWidth: 1280,
+  windowHeight: 720,
+  cpuCores: 4,
+  memoryGb: 4,
+});
+
+function isPositiveNumber(value) {
+  return typeof value === "number" && Number.isFinite(value) && value > 0;
+}
+
+export function readViewportSignal(targetWindow) {
+  try {
+    const screen = targetWindow?.screen;
+    const pixelRatio = isPositiveNumber(targetWindow?.devicePixelRatio)
+      ? targetWindow.devicePixelRatio
+      : 1;
+    const values = [
+      screen?.width,
+      screen?.height,
+      targetWindow?.innerWidth,
+      targetWindow?.innerHeight,
+    ];
+
+    if (!values.every(isPositiveNumber)) {
+      return CAPABILITY_SIGNAL.UNKNOWN;
+    }
+
+    const physicalWidth = Math.round(screen.width * pixelRatio);
+    const physicalHeight = Math.round(screen.height * pixelRatio);
+    const fullHdScreen =
+      Math.max(physicalWidth, physicalHeight) >=
+        CINEMATIC_ADMISSION.screenLongSide &&
+      Math.min(physicalWidth, physicalHeight) >=
+        CINEMATIC_ADMISSION.screenShortSide;
+    const largeWindow =
+      targetWindow.innerWidth >= CINEMATIC_ADMISSION.windowWidth &&
+      targetWindow.innerHeight >= CINEMATIC_ADMISSION.windowHeight;
+
+    return fullHdScreen && largeWindow
+      ? CAPABILITY_SIGNAL.PASS
+      : CAPABILITY_SIGNAL.BYPASS;
+  } catch {
+    return CAPABILITY_SIGNAL.UNKNOWN;
+  }
+}
+
+export function readWebglSignal(targetWindow) {
+  try {
+    const createElement = targetWindow?.document?.createElement;
+
+    if (typeof createElement !== "function") {
+      return CAPABILITY_SIGNAL.UNKNOWN;
+    }
+
+    const canvas = targetWindow.document.createElement("canvas");
+    const context = canvas?.getContext?.("webgl2");
+
+    if (!context) {
+      return CAPABILITY_SIGNAL.BYPASS;
+    }
+
+    // Release the probe context so the scene's own canvas is not counted
+    // against the browser's live-context limit.
+    context.getExtension?.("WEBGL_lose_context")?.loseContext();
+    return CAPABILITY_SIGNAL.PASS;
+  } catch {
+    return CAPABILITY_SIGNAL.UNKNOWN;
+  }
+}
+
+export function readRuntimeSignal(targetWindow) {
+  try {
+    const navigator = targetWindow?.navigator;
+    const cores = navigator?.hardwareConcurrency;
+    const memory = navigator?.deviceMemory;
+
+    if (!isPositiveNumber(cores)) {
+      return CAPABILITY_SIGNAL.UNKNOWN;
+    }
+
+    if (cores < CINEMATIC_ADMISSION.cpuCores) {
+      return CAPABILITY_SIGNAL.BYPASS;
+    }
+
+    // Only Chromium reports deviceMemory; elsewhere the core count decides.
+    if (isPositiveNumber(memory) && memory < CINEMATIC_ADMISSION.memoryGb) {
+      return CAPABILITY_SIGNAL.BYPASS;
+    }
+
+    return CAPABILITY_SIGNAL.PASS;
+  } catch {
+    return CAPABILITY_SIGNAL.UNKNOWN;
+  }
+}
+
 export function readProductionCapabilitySignals(
   targetWindow,
   explicitEvidenceIntent,
 ) {
+  const viewport = readViewportSignal(targetWindow);
+  const webgl = readWebglSignal(targetWindow);
+  const runtime = readRuntimeSignal(targetWindow);
+  const certainty = [viewport, webgl, runtime].every(
+    (signal) => signal !== CAPABILITY_SIGNAL.UNKNOWN,
+  )
+    ? CAPABILITY_SIGNAL.PASS
+    : CAPABILITY_SIGNAL.UNKNOWN;
+
   return Object.freeze({
     explicitEvidenceIntent,
     motion: readMediaSignal(
@@ -116,9 +226,9 @@ export function readProductionCapabilitySignals(
       CAPABILITY_SIGNAL.PASS,
       CAPABILITY_SIGNAL.BYPASS,
     ),
-    viewport: CAPABILITY_SIGNAL.UNKNOWN,
-    webgl: CAPABILITY_SIGNAL.UNKNOWN,
-    runtime: CAPABILITY_SIGNAL.UNKNOWN,
-    certainty: CAPABILITY_SIGNAL.UNKNOWN,
+    viewport,
+    webgl,
+    runtime,
+    certainty,
   });
 }

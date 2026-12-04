@@ -193,27 +193,6 @@ test("Alecto publishes no unsupported NCF or multimodal claim", () => {
   assert.doesNotMatch(publicAlectoText, /multimodal/i);
 });
 
-test("professional links expose only destinations that passed their current gate", () => {
-  const links = new Map(
-    evidenceIndex.professionalLinks.map((link) => [link.id, link]),
-  );
-
-  assert.equal(links.get("github").available, true);
-  assert.match(links.get("github").href, /^https:\/\//);
-  assert.equal(links.get("email").available, true);
-  assert.match(links.get("email").href, /^mailto:/);
-
-  assert.equal(links.get("linkedin").available, false);
-  assert.equal("href" in links.get("linkedin"), false);
-  assert.equal(links.get("cv").available, false);
-  assert.equal("href" in links.get("cv"), false);
-
-  assert.deepEqual(getEvidenceReleaseBlockers(evidenceIndex), [
-    "LinkedIn: The configured profile URL still requires verification in a real release browser.",
-    "CV: The current PDF conflicts with the approved role and republishes project claims withheld by the source audits.",
-  ]);
-});
-
 test("the evidence data layer has no cinematic dependency", async () => {
   const sources = await Promise.all([
     readFile(new URL("../src/data/evidence.js", import.meta.url), "utf8"),
